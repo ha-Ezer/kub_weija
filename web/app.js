@@ -1,0 +1,712 @@
+/**
+ * KUB Weija - Frontend Application
+ * Handles authentication and data display with CRUD operations
+ */
+
+// API Base URL - change this for production
+const API_BASE = '/api';
+
+// State
+let authToken = localStorage.getItem('authToken');
+let currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+let allRooms = [];
+
+// DOM Elements
+const loginPage = document.getElementById('loginPage');
+const registerPage = document.getElementById('registerPage');
+const dashboard = document.getElementById('dashboard');
+const loginForm = document.getElementById('loginForm');
+const registerForm = document.getElementById('registerForm');
+const loginError = document.getElementById('loginError');
+const registerError = document.getElementById('registerError');
+const userEmailSpan = document.getElementById('userEmail');
+const logoutBtn = document.getElementById('logoutBtn');
+const searchBox = document.getElementById('searchBox');
+const roomsTable = document.getElementById('roomsTable');
+const roomsTableBody = document.getElementById('roomsTableBody');
+const loadingIndicator = document.getElementById('loadingIndicator');
+const noDataMessage = document.getElementById('noDataMessage');
+const roomModal = document.getElementById('roomModal');
+const roomForm = document.getElementById('roomForm');
+const deleteModal = document.getElementById('deleteModal');
+
+// Navigation toggles
+document.getElementById('showRegister').addEventListener('click', (e) => {
+  e.preventDefault();
+  loginPage.style.display = 'none';
+  registerPage.style.display = 'flex';
+});
+
+document.getElementById('showLogin').addEventListener('click', (e) => {
+  e.preventDefault();
+  registerPage.style.display = 'none';
+  loginPage.style.display = 'flex';
+});
+
+/**
+ * API Request Helper
+ */
+async function apiRequest(endpoint, options = {}) {
+  const url = `${API_BASE}${endpoint}`;
+  
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers
+  };
+  
+  if (authToken) {
+    headers['Authorization'] = `Bearer ${authToken}`;
+  }
+  
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers
+    });
+    
+    const data = await response.json();
+    
+    if (!response.ok) {
+      throw new Error(data.message || 'Request failed');
+    }
+    
+    return data;
+  } catch (error) {
+    if (error.message === 'Invalid or expired token') {
+      logout(false);
+      toastWarning('Your session has expired. Please sign in again.', 'Session Expired');
+    }
+    throw error;
+  }
+}
+
+/**
+ * Show error message (legacy - for inline errors)
+ */
+function showError(element, message) {
+  element.textContent = message;
+  element.style.display = 'block';
+  setTimeout(() => {
+    element.style.display = 'none';
+  }, 5000);
+}
+
+/**
+ * Show success message (legacy - for inline success)
+ */
+function showSuccess(element, message) {
+  element.textContent = message;
+  element.style.display = 'block';
+  setTimeout(() => {
+    element.style.display = 'none';
+  }, 3000);
+}
+
+// ============================================
+// TOAST NOTIFICATION SYSTEM
+// ============================================
+
+const toastContainer = document.getElementById('toastContainer');
+
+const TOAST_ICONS = {
+  success: '✓',
+  error: '✕',
+  warning: '⚠',
+  info: 'ℹ'
+};
+
+const TOAST_TITLES = {
+  success: 'Success',
+  error: 'Error',
+  warning: 'Warning',
+  info: 'Info'
+};
+
+/**
+ * Show a toast notification
+ * @param {string} type - 'success', 'error', 'warning', 'info'
+ * @param {string} message - The message to display
+ * @param {string} title - Optional custom title
+ * @param {number} duration - Duration in ms (default 4000, 0 = no auto-dismiss)
+ */
+function showToast(type, message, title = null, duration = 4000) {
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  
+  const displayTitle = title || TOAST_TITLES[type] || 'Notification';
+  
+  toast.innerHTML = `
+    <div class="toast-icon">${TOAST_ICONS[type] || 'ℹ'}</div>
+    <div class="toast-content">
+      <div class="toast-title">${escapeHtml(displayTitle)}</div>
+      <div class="toast-message">${escapeHtml(message)}</div>
+    </div>
+    <button class="toast-close" onclick="dismissToast(this.parentElement)">&times;</button>
+    ${duration > 0 ? `<div class="toast-progress" style="animation-duration: ${duration}ms"></div>` : ''}
+  `;
+  
+  toastContainer.appendChild(toast);
+  
+  // Auto-dismiss after duration
+  if (duration > 0) {
+    setTimeout(() => {
+      dismissToast(toast);
+    }, duration);
+  }
+  
+  return toast;
+}
+
+/**
+ * Dismiss a toast notification
+ */
+function dismissToast(toast) {
+  if (!toast || toast.classList.contains('hiding')) return;
+  
+  toast.classList.add('hiding');
+  setTimeout(() => {
+    toast.remove();
+  }, 300);
+}
+
+/**
+ * Convenience methods for different toast types
+ */
+function toastSuccess(message, title = 'Success') {
+  return showToast('success', message, title);
+}
+
+function toastError(message, title = 'Error') {
+  return showToast('error', message, title, 6000); // Errors stay longer
+}
+
+function toastWarning(message, title = 'Warning') {
+  return showToast('warning', message, title, 5000);
+}
+
+function toastInfo(message, title = 'Info') {
+  return showToast('info', message, title);
+}
+
+/**
+ * Login handler
+ */
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  const loginBtn = document.getElementById('loginBtn');
+  
+  loginBtn.disabled = true;
+  loginBtn.textContent = 'Signing in...';
+  
+  try {
+    const data = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password })
+    });
+    
+    if (data.success) {
+      authToken = data.token;
+      currentUser = data.user;
+      localStorage.setItem('authToken', authToken);
+      localStorage.setItem('currentUser', JSON.stringify(currentUser));
+      toastSuccess('Welcome back!', 'Signed In');
+      showDashboard();
+    }
+  } catch (error) {
+    showError(loginError, error.message);
+    toastError(error.message, 'Login Failed');
+  } finally {
+    loginBtn.disabled = false;
+    loginBtn.textContent = 'Sign In';
+  }
+});
+
+/**
+ * Register handler
+ */
+registerForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  
+  const email = document.getElementById('regEmail').value;
+  const password = document.getElementById('regPassword').value;
+  const passwordConfirm = document.getElementById('regPasswordConfirm').value;
+  const registerBtn = document.getElementById('registerBtn');
+  
+  if (password !== passwordConfirm) {
+    showError(registerError, 'Passwords do not match');
+    return;
+  }
+  
+  registerBtn.disabled = true;
+  registerBtn.textContent = 'Creating account...';
+  
+  try {
+    const data = await apiRequest('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password })
+    });
+    
+    if (data.success) {
+      authToken = data.token;
+      currentUser = data.user;
+      localStorage.setItem('authToken', authToken);
+      localStorage.setItem('currentUser', JSON.stringify(currentUser));
+      toastSuccess('Your account has been created!', 'Welcome');
+      showDashboard();
+    }
+  } catch (error) {
+    showError(registerError, error.message);
+    toastError(error.message, 'Registration Failed');
+  } finally {
+    registerBtn.disabled = false;
+    registerBtn.textContent = 'Create Account';
+  }
+});
+
+/**
+ * Logout handler
+ */
+logoutBtn.addEventListener('click', logout);
+
+function logout(showMessage = true) {
+  authToken = null;
+  currentUser = null;
+  localStorage.removeItem('authToken');
+  localStorage.removeItem('currentUser');
+  showLogin();
+  if (showMessage) {
+    toastInfo('You have been signed out.', 'Signed Out');
+  }
+}
+
+/**
+ * Show login page
+ */
+function showLogin() {
+  loginPage.style.display = 'flex';
+  registerPage.style.display = 'none';
+  dashboard.style.display = 'none';
+  loginForm.reset();
+}
+
+/**
+ * Show dashboard
+ */
+function showDashboard() {
+  loginPage.style.display = 'none';
+  registerPage.style.display = 'none';
+  dashboard.style.display = 'block';
+  
+  if (currentUser) {
+    userEmailSpan.textContent = currentUser.email;
+  }
+  
+  loadData();
+}
+
+/**
+ * Load dashboard data
+ */
+async function loadData() {
+  showLoading(true);
+  
+  try {
+    // Load stats and rooms in parallel
+    const [statsData, roomsData] = await Promise.all([
+      apiRequest('/rooms/stats'),
+      apiRequest('/rooms')
+    ]);
+    
+    if (statsData.success) {
+      updateStats(statsData.stats);
+    }
+    
+    if (roomsData.success) {
+      allRooms = sortRoomsByNumber(roomsData.rooms);
+      renderRooms(allRooms);
+    }
+  } catch (error) {
+    console.error('Error loading data:', error);
+    toastError('Could not load room data. Please try again.', 'Loading Failed');
+  } finally {
+    showLoading(false);
+  }
+}
+
+/**
+ * Update stats display
+ */
+function updateStats(stats) {
+  document.getElementById('statTotal').textContent = stats.totalRooms;
+  document.getElementById('statSafe').textContent = stats.safe;
+  document.getElementById('statAttention').textContent = stats.attention;
+  document.getElementById('statWarning').textContent = stats.warning;
+  document.getElementById('statCritical').textContent = stats.critical;
+}
+
+/**
+ * Render rooms table
+ */
+function renderRooms(rooms) {
+  if (rooms.length === 0) {
+    roomsTable.style.display = 'none';
+    noDataMessage.style.display = 'block';
+    return;
+  }
+  
+  noDataMessage.style.display = 'none';
+  roomsTable.style.display = 'table';
+  
+  roomsTableBody.innerHTML = rooms.map(room => {
+    const statusClass = getStatusClass(room.status);
+    const endDate = room.end_date ? formatDate(room.end_date) : '-';
+    const daysRemaining = room.daysRemaining !== null ? room.daysRemaining : '-';
+    const balance = formatCurrency(room.rent_balance);
+    
+    return `
+      <tr data-id="${room.id}">
+        <td>${escapeHtml(room.room_no || '-')}</td>
+        <td>${escapeHtml(room.tenant_name || '-')}</td>
+        <td>${endDate}</td>
+        <td>${daysRemaining}</td>
+        <td><span class="status-badge ${statusClass}">${escapeHtml(room.status || 'Unknown')}</span></td>
+        <td>${balance}</td>
+        <td>${escapeHtml(room.tel_number || '-')}</td>
+        <td class="action-btns">
+          <button class="action-btn edit" onclick="openEditModal(${room.id})">Edit</button>
+          <button class="action-btn delete" onclick="openDeleteModal(${room.id}, '${escapeHtml(room.room_no || '')}')">Delete</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/**
+ * Get CSS class for status
+ */
+function getStatusClass(status) {
+  switch (status) {
+    case 'Safe': return 'status-safe';
+    case 'Attention': return 'status-attention';
+    case 'Warning': return 'status-warning';
+    case 'Critical': return 'status-critical';
+    default: return 'status-invalid';
+  }
+}
+
+/**
+ * Format date
+ */
+function formatDate(dateStr) {
+  if (!dateStr) return '-';
+  const date = new Date(dateStr);
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+/**
+ * Format date for input field (YYYY-MM-DD)
+ */
+function formatDateForInput(dateStr) {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  return date.toISOString().split('T')[0];
+}
+
+/**
+ * Format currency
+ */
+function formatCurrency(amount) {
+  const num = parseFloat(amount) || 0;
+  return num.toLocaleString('en-GH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+/**
+ * Escape HTML to prevent XSS
+ */
+function escapeHtml(text) {
+  if (!text) return '';
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+/**
+ * Sort rooms by room number (numeric sorting)
+ * Handles: "1", "2", "10" -> sorted as 1, 2, 10 (not 1, 10, 2)
+ */
+function sortRoomsByNumber(rooms) {
+  return [...rooms].sort((a, b) => {
+    const aNum = extractNumber(a.room_no);
+    const bNum = extractNumber(b.room_no);
+    
+    // If both have numbers, sort numerically
+    if (aNum !== null && bNum !== null) {
+      return aNum - bNum;
+    }
+    
+    // If only one has a number, put numbered ones first
+    if (aNum !== null) return -1;
+    if (bNum !== null) return 1;
+    
+    // Fall back to string comparison
+    return (a.room_no || '').localeCompare(b.room_no || '');
+  });
+}
+
+/**
+ * Extract numeric value from room number string
+ * "1" -> 1, "Room 5" -> 5, "A10" -> 10, "abc" -> null
+ */
+function extractNumber(roomNo) {
+  if (!roomNo) return null;
+  const match = String(roomNo).match(/(\d+)/);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+/**
+ * Show/hide loading indicator
+ */
+function showLoading(show) {
+  loadingIndicator.style.display = show ? 'block' : 'none';
+  if (show) {
+    roomsTable.style.display = 'none';
+    noDataMessage.style.display = 'none';
+  }
+}
+
+/**
+ * Search functionality
+ */
+searchBox.addEventListener('input', (e) => {
+  const query = e.target.value.toLowerCase().trim();
+  
+  if (!query) {
+    renderRooms(allRooms);
+    return;
+  }
+  
+  const filtered = allRooms.filter(room => {
+    const roomNo = (room.room_no || '').toLowerCase();
+    const tenantName = (room.tenant_name || '').toLowerCase();
+    return roomNo.includes(query) || tenantName.includes(query);
+  });
+  
+  // Keep sorted order after filtering
+  renderRooms(sortRoomsByNumber(filtered));
+});
+
+// ============================================
+// MODAL FUNCTIONS
+// ============================================
+
+/**
+ * Open Add Room Modal
+ */
+function openAddModal() {
+  document.getElementById('modalTitle').textContent = 'Add New Room';
+  document.getElementById('saveRoomBtn').textContent = 'Add Room';
+  document.getElementById('roomId').value = '';
+  roomForm.reset();
+  roomModal.classList.add('active');
+}
+
+// Add Room button handler
+document.getElementById('addRoomBtn').addEventListener('click', openAddModal);
+
+/**
+ * Open Edit Room Modal
+ */
+async function openEditModal(roomId) {
+  const room = allRooms.find(r => r.id === roomId);
+  if (!room) return;
+  
+  document.getElementById('modalTitle').textContent = 'Edit Room';
+  document.getElementById('saveRoomBtn').textContent = 'Save Changes';
+  
+  // Fill form with room data
+  document.getElementById('roomId').value = room.id;
+  document.getElementById('roomNo').value = room.room_no || '';
+  document.getElementById('tenantName').value = room.tenant_name || '';
+  document.getElementById('startDate').value = formatDateForInput(room.start_date);
+  document.getElementById('endDate').value = formatDateForInput(room.end_date);
+  document.getElementById('totalDue').value = room.total_due || '';
+  document.getElementById('totalPaid').value = room.total_paid || '';
+  document.getElementById('rentBalance').value = room.rent_balance || '';
+  document.getElementById('telNumber').value = room.tel_number || '';
+  document.getElementById('ecgMeterNo').value = room.ecg_meter_no || '';
+  document.getElementById('tenantEmail').value = room.email || '';
+  document.getElementById('linkToTenantInfo').value = room.link_to_tenant_info || '';
+  document.getElementById('notes').value = room.notes || '';
+  
+  roomModal.classList.add('active');
+}
+
+/**
+ * Close Room Modal
+ */
+function closeModal() {
+  roomModal.classList.remove('active');
+  roomForm.reset();
+  document.getElementById('modalError').style.display = 'none';
+  document.getElementById('modalSuccess').style.display = 'none';
+}
+
+/**
+ * Room Form Submit Handler
+ */
+roomForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  
+  const roomId = document.getElementById('roomId').value;
+  const isEdit = !!roomId;
+  const saveBtn = document.getElementById('saveRoomBtn');
+  const modalError = document.getElementById('modalError');
+  const modalSuccess = document.getElementById('modalSuccess');
+  
+  const roomData = {
+    room_no: document.getElementById('roomNo').value,
+    tenant_name: document.getElementById('tenantName').value || null,
+    start_date: document.getElementById('startDate').value || null,
+    end_date: document.getElementById('endDate').value || null,
+    total_due: parseFloat(document.getElementById('totalDue').value) || 0,
+    total_paid: parseFloat(document.getElementById('totalPaid').value) || 0,
+    rent_balance: parseFloat(document.getElementById('rentBalance').value) || 0,
+    tel_number: document.getElementById('telNumber').value || null,
+    ecg_meter_no: document.getElementById('ecgMeterNo').value || null,
+    email: document.getElementById('tenantEmail').value || null,
+    link_to_tenant_info: document.getElementById('linkToTenantInfo').value || null,
+    notes: document.getElementById('notes').value || null
+  };
+  
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving...';
+  
+  try {
+    let data;
+    if (isEdit) {
+      data = await apiRequest(`/rooms/${roomId}`, {
+        method: 'PUT',
+        body: JSON.stringify(roomData)
+      });
+    } else {
+      data = await apiRequest('/rooms', {
+        method: 'POST',
+        body: JSON.stringify(roomData)
+      });
+    }
+    
+    if (data.success) {
+      closeModal();
+      if (isEdit) {
+        toastSuccess(`Room ${roomData.room_no} has been updated.`, 'Room Updated');
+      } else {
+        toastSuccess(`Room ${roomData.room_no} has been added.`, 'Room Added');
+      }
+      loadData(); // Refresh the table
+    }
+  } catch (error) {
+    showError(modalError, error.message);
+    toastError(error.message, isEdit ? 'Update Failed' : 'Add Failed');
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = isEdit ? 'Save Changes' : 'Add Room';
+  }
+});
+
+/**
+ * Open Delete Confirmation Modal
+ */
+function openDeleteModal(roomId, roomNo) {
+  document.getElementById('deleteRoomId').value = roomId;
+  document.getElementById('deleteRoomNo').textContent = roomNo;
+  deleteModal.classList.add('active');
+}
+
+/**
+ * Close Delete Modal
+ */
+function closeDeleteModal() {
+  deleteModal.classList.remove('active');
+}
+
+/**
+ * Confirm Delete Handler
+ */
+document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+  const roomId = document.getElementById('deleteRoomId').value;
+  const roomNo = document.getElementById('deleteRoomNo').textContent;
+  const deleteBtn = document.getElementById('confirmDeleteBtn');
+  
+  deleteBtn.disabled = true;
+  deleteBtn.textContent = 'Deleting...';
+  
+  try {
+    const data = await apiRequest(`/rooms/${roomId}`, {
+      method: 'DELETE'
+    });
+    
+    if (data.success) {
+      closeDeleteModal();
+      toastSuccess(`Room ${roomNo} has been deleted.`, 'Room Deleted');
+      loadData(); // Refresh the table
+    }
+  } catch (error) {
+    toastError(error.message, 'Delete Failed');
+  } finally {
+    deleteBtn.disabled = false;
+    deleteBtn.textContent = 'Delete';
+  }
+});
+
+// Close modals when clicking overlay
+roomModal.addEventListener('click', (e) => {
+  if (e.target === roomModal) closeModal();
+});
+
+deleteModal.addEventListener('click', (e) => {
+  if (e.target === deleteModal) closeDeleteModal();
+});
+
+// Close modals with Escape key
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeModal();
+    closeDeleteModal();
+  }
+});
+
+/**
+ * Initialize app
+ */
+function init() {
+  if (authToken && currentUser) {
+    // Verify token is still valid
+    apiRequest('/auth/me')
+      .then(data => {
+        if (data.success) {
+          showDashboard();
+        } else {
+          logout(false);
+          toastWarning('Your session has expired. Please sign in again.', 'Session Expired');
+        }
+      })
+      .catch(() => {
+        logout(false);
+      });
+  } else {
+    showLogin();
+  }
+}
+
+// Start app
+init();

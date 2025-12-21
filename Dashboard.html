@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KUB Weija - Dashboard</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: #f5f7fa;
+      color: #333;
+    }
+    
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    }
+    
+    .header-content {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+    
+    .header h1 {
+      font-size: 28px;
+      font-weight: 700;
+    }
+    
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-decoration: none;
+      display: inline-block;
+    }
+    
+    .btn-primary {
+      background: white;
+      color: #667eea;
+    }
+    
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+    }
+    
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.2);
+      color: white;
+    }
+    
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+    
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+    
+    .stat-card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+      transition: transform 0.3s ease;
+    }
+    
+    .stat-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+    }
+    
+    .stat-card h3 {
+      color: #999;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    
+    .stat-card .value {
+      font-size: 32px;
+      font-weight: 700;
+      color: #333;
+    }
+    
+    .stat-card.safe .value { color: #4CAF50; }
+    .stat-card.attention .value { color: #FFC107; }
+    .stat-card.warning .value { color: #FF9800; }
+    .stat-card.critical .value { color: #F44336; }
+    
+    .controls {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      display: flex;
+      gap: 15px;
+      flex-wrap: wrap;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    }
+    
+    .search-box {
+      flex: 1;
+      min-width: 200px;
+      position: relative;
+    }
+    
+    .search-box input {
+      width: 100%;
+      padding: 10px 40px 10px 15px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    
+    .search-box input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .view-toggle {
+      display: flex;
+      gap: 5px;
+      background: #f0f0f0;
+      border-radius: 8px;
+      padding: 5px;
+    }
+    
+    .view-toggle button {
+      padding: 8px 16px;
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.3s ease;
+    }
+    
+    .view-toggle button.active {
+      background: #667eea;
+      color: white;
+    }
+    
+    .filter-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    
+    .filter-group select {
+      padding: 10px 15px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    
+    .filter-group select:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .main-content {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    }
+    
+    .table-view {
+      overflow-x: auto;
+    }
+    
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    
+    th, td {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    
+    th {
+      background: #f8f9fa;
+      font-weight: 600;
+      color: #666;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    
+    tr:hover {
+      background: #f8f9fa;
+    }
+    
+    .action-buttons {
+      display: flex;
+      gap: 5px;
+    }
+    
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    
+    .btn-edit {
+      background: #2196F3;
+      color: white;
+    }
+    
+    .btn-delete {
+      background: #F44336;
+      color: white;
+    }
+    
+    .btn-sm:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+    }
+    
+    .calendar-view {
+      display: none;
+    }
+    
+    .calendar-view.active {
+      display: block;
+    }
+    
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    
+    .calendar-card {
+      border-left: 5px solid;
+      border-radius: 8px;
+      padding: 15px;
+      background: #f8f9fa;
+      transition: all 0.3s ease;
+    }
+    
+    .calendar-card:hover {
+      transform: translateX(5px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+    }
+    
+    .calendar-card.safe { border-color: #4CAF50; }
+    .calendar-card.attention { border-color: #FFC107; }
+    .calendar-card.warning { border-color: #FF9800; }
+    .calendar-card.critical { border-color: #F44336; }
+    
+    .calendar-card h3 {
+      font-size: 18px;
+      margin-bottom: 5px;
+    }
+    
+    .calendar-card .meta {
+      color: #666;
+      font-size: 14px;
+      margin: 5px 0;
+    }
+    
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    
+    .modal.active {
+      display: flex;
+    }
+    
+    .modal-content {
+      background: white;
+      border-radius: 12px;
+      padding: 30px;
+      max-width: 600px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      animation: modalSlideIn 0.3s ease;
+    }
+    
+    @keyframes modalSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-50px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    
+    .modal-header h2 {
+      font-size: 24px;
+      color: #333;
+    }
+    
+    .close-btn {
+      background: none;
+      border: none;
+      font-size: 28px;
+      cursor: pointer;
+      color: #999;
+      padding: 0;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .close-btn:hover {
+      color: #333;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+      color: #333;
+    }
+    
+    .form-group input,
+    .form-group textarea {
+      width: 100%;
+      padding: 10px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    
+    .form-group input:focus,
+    .form-group textarea:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .form-group textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+    
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 30px;
+    }
+    
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #999;
+    }
+    
+    .spinner {
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #667eea;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: #999;
+    }
+    
+    .empty-state h3 {
+      font-size: 24px;
+      margin-bottom: 10px;
+    }
+    
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #333;
+      color: white;
+      padding: 15px 20px;
+      border-radius: 8px;
+      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+      animation: toastSlideIn 0.3s ease;
+      z-index: 2000;
+    }
+    
+    @keyframes toastSlideIn {
+      from {
+        opacity: 0;
+        transform: translateX(100px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+    
+    .toast.success {
+      background: #4CAF50;
+    }
+    
+    .toast.error {
+      background: #F44336;
+    }
+    
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 20px;
+      }
+      
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      
+      .controls {
+        flex-direction: column;
+      }
+      
+      .search-box {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-content">
+      <h1>🏢 KUB Weija Dashboard</h1>
+      <div class="header-actions">
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Room</button>
+        <button class="btn btn-secondary" onclick="logout()">Logout</button>
+      </div>
+    </div>
+  </div>
+  
+  <div class="container">
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <h3>Total Rooms</h3>
+        <div class="value" id="statTotal">0</div>
+      </div>
+      <div class="stat-card safe">
+        <h3>Safe</h3>
+        <div class="value" id="statSafe">0</div>
+      </div>
+      <div class="stat-card attention">
+        <h3>Attention</h3>
+        <div class="value" id="statAttention">0</div>
+      </div>
+      <div class="stat-card warning">
+        <h3>Warning</h3>
+        <div class="value" id="statWarning">0</div>
+      </div>
+      <div class="stat-card critical">
+        <h3>Critical</h3>
+        <div class="value" id="statCritical">0</div>
+      </div>
+    </div>
+    
+    <div class="controls">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search rooms, tenants, phone numbers..." oninput="filterData()">
+      </div>
+      <div class="view-toggle">
+        <button class="active" onclick="switchView('table')">Table</button>
+        <button onclick="switchView('calendar')">Calendar</button>
+      </div>
+      <div class="filter-group">
+        <select id="statusFilter" title="Filter by status" onchange="filterData()">
+          <option value="">All Status</option>
+          <option value="Safe">Safe</option>
+          <option value="Attention">Attention</option>
+          <option value="Warning">Warning</option>
+          <option value="Critical">Critical</option>
+        </select>
+      </div>
+    </div>
+    
+    <div class="main-content">
+      <div id="loadingState" class="loading">
+        <div class="spinner"></div>
+        <p>Loading data...</p>
+      </div>
+      
+      <div id="tableView" class="table-view">
+        <table id="dataTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      
+      <div id="calendarView" class="calendar-view">
+        <div class="calendar-grid" id="calendarGrid"></div>
+      </div>
+      
+      <div id="emptyState" class="empty-state hidden">
+        <h3>No rooms found</h3>
+        <p>Try adjusting your search or filters</p>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Add/Edit Modal -->
+  <div id="roomModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalTitle">Add Room</h2>
+        <button class="close-btn" onclick="closeModal()">&times;</button>
+      </div>
+      <form id="roomForm" onsubmit="saveRoom(event)">
+        <div class="form-group">
+          <label>Room No. *</label>
+          <input type="text" id="roomNo" required>
+        </div>
+        <div class="form-group">
+          <label>Tenant Name *</label>
+          <input type="text" id="tenantName" required>
+        </div>
+        <div class="form-group">
+          <label>Start/Renewal of Tenancy *</label>
+          <input type="date" id="startDate" required>
+        </div>
+        <div class="form-group">
+          <label>End of Tenancy Agreement *</label>
+          <input type="date" id="endDate" required>
+        </div>
+        <div class="form-group">
+          <label>Total Amount Due (GHC)</label>
+          <input type="number" step="0.01" id="totalDue">
+        </div>
+        <div class="form-group">
+          <label>Total Amount Paid (GHC)</label>
+          <input type="number" step="0.01" id="totalPaid">
+        </div>
+        <div class="form-group">
+          <label>Rent Balance (GHC)</label>
+          <input type="number" step="0.01" id="rentBalance">
+        </div>
+        <div class="form-group">
+          <label>Tel Number</label>
+          <input type="tel" id="telNumber">
+        </div>
+        <div class="form-group">
+          <label>ECG Meter No.</label>
+          <input type="text" id="ecgMeter">
+        </div>
+        <div class="form-group">
+          <label>E-Mail</label>
+          <input type="email" id="email">
+        </div>
+        <div class="form-group">
+          <label>Link To Tenant Info</label>
+          <input type="url" id="link">
+        </div>
+        <div class="form-group">
+          <label>Notes</label>
+          <textarea id="notes"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <script>
+    // Get script URL - use current page URL to ensure same-origin requests
+    // This avoids CORS issues when HTML and API are on the same domain
+    let scriptUrl = window.location.href.split('?')[0];
+    
+    // Ensure URL uses /exec endpoint (required for POST requests)
+    // If it's /dev (test mode), we need to use /exec for the actual deployment
+    if (scriptUrl.endsWith('/dev')) {
+      // In dev mode, we need the deployed URL, but for now use exec
+      scriptUrl = scriptUrl.replace('/dev', '/exec');
+    } else if (!scriptUrl.endsWith('/exec')) {
+      // Ensure it ends with /exec
+      scriptUrl = scriptUrl.replace(/\/$/, '') + '/exec';
+    }
+    
+    // Store for debugging
+    console.log('Script URL:', scriptUrl);
+    let allData = { headers: [], rows: [] };
+    let filteredData = [];
+    let currentView = 'table';
+    let editingRowIndex = null;
+    
+    // Check authentication
+    window.addEventListener('DOMContentLoaded', async function() {
+      const sessionToken = localStorage.getItem('sessionToken');
+      const userEmail = localStorage.getItem('userEmail');
+      
+      if (!sessionToken || !userEmail) {
+        // Remove /exec from URL when redirecting to login (doGet serves HTML, not /exec)
+        const loginUrl = scriptUrl.replace('/exec', '') + '?action=login';
+        window.location.href = loginUrl;
+        return;
+      }
+      
+      // Hide loading spinner after a timeout if data doesn't load
+      const loadingTimeout = setTimeout(() => {
+        const loadingState = document.getElementById('loadingState');
+        if (loadingState && loadingState.style.display !== 'none') {
+          console.warn('Data loading is taking longer than expected...');
+        }
+      }, 10000); // 10 second timeout
+      
+      try {
+        await loadData();
+        await loadStats();
+        clearTimeout(loadingTimeout);
+      } catch (error) {
+        clearTimeout(loadingTimeout);
+        console.error('Dashboard initialization error:', error);
+        // Hide loading state even if data fails to load
+        const loadingState = document.getElementById('loadingState');
+        if (loadingState) {
+          loadingState.style.display = 'none';
+        }
+        // Show error message
+        showToast('Error loading dashboard. Please check the browser console for details.', 'error');
+      }
+    });
+    
+    async function loadData() {
+      const sessionToken = localStorage.getItem('sessionToken');
+      const userEmail = localStorage.getItem('userEmail');
+      
+      try {
+        const response = await fetch(scriptUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: 'getData',
+            email: userEmail,
+            sessionToken: sessionToken
+          })
+        });
+        
+        if (!response.ok) {
+          if (response.status === 405) {
+            throw new Error('Method not allowed. Please redeploy the web app as a new version.');
+          }
+          const errorText = await response.text().catch(() => 'Unknown error');
+          throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
+        }
+        
+        // Parse JSON with error handling
+        let result;
+        try {
+          const responseText = await response.text();
+          result = JSON.parse(responseText);
+        } catch (parseError) {
+          throw new Error('Invalid response from server. Please check the deployment.');
+        }
+        
+        if (result.success) {
+          allData = result;
+          filteredData = result.rows;
+          const loadingState = document.getElementById('loadingState');
+          if (loadingState) {
+            loadingState.style.display = 'none';
+          }
+          renderData();
+        } else {
+          if (result.message === 'Unauthorized') {
+            logout();
+          } else {
+            showToast('Error loading data: ' + result.message, 'error');
+            // Hide loading state even on error
+            const loadingState = document.getElementById('loadingState');
+            if (loadingState) {
+              loadingState.style.display = 'none';
+            }
+            // Show empty state
+            document.getElementById('emptyState').classList.remove('hidden');
+            document.getElementById('tableView').style.display = 'none';
+            document.getElementById('calendarView').classList.remove('active');
+          }
+        }
+      } catch (error) {
+        const errorMessage = error.message || 'Connection error. Please try again.';
+        showToast(errorMessage, 'error');
+        console.error('Load data error:', error);
+        // Hide loading state on error
+        const loadingState = document.getElementById('loadingState');
+        if (loadingState) {
+          loadingState.style.display = 'none';
+        }
+        // Show empty state with helpful message
+        const emptyState = document.getElementById('emptyState');
+        if (emptyState) {
+          emptyState.innerHTML = `
+            <h3>Unable to Load Data</h3>
+            <p>${errorMessage}</p>
+            <p style="margin-top: 10px;">
+              <button onclick="window.location.reload()" class="btn btn-primary" style="margin-top: 10px;">Refresh Page</button>
+            </p>
+          `;
+          emptyState.classList.remove('hidden');
+        }
+        document.getElementById('tableView').style.display = 'none';
+        document.getElementById('calendarView').classList.remove('active');
+      }
+    }
+    
+    async function loadStats() {
+      const sessionToken = localStorage.getItem('sessionToken');
+      const userEmail = localStorage.getItem('userEmail');
+      
+      try {
+        const response = await fetch(scriptUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: 'getStats',
+            email: userEmail,
+            sessionToken: sessionToken
+          })
+        });
+        
+        if (!response.ok) {
+          if (response.status === 405) {
+            console.error('Method not allowed. Please redeploy the web app as a new version.');
+            return; // Silently fail for stats
+          }
+          console.error(`HTTP error! status: ${response.status}`);
+          return;
+        }
+        
+        // Parse JSON with error handling
+        let result;
+        try {
+          const responseText = await response.text();
+          result = JSON.parse(responseText);
+        } catch (parseError) {
+          console.error('Failed to parse stats response:', parseError);
+          return;
+        }
+        
+        if (result.success) {
+          document.getElementById('statTotal').textContent = result.stats.totalRooms;
+          document.getElementById('statSafe').textContent = result.stats.safe;
+          document.getElementById('statAttention').textContent = result.stats.attention;
+          document.getElementById('statWarning').textContent = result.stats.warning;
+          document.getElementById('statCritical').textContent = result.stats.critical;
+        }
+      } catch (error) {
+        console.error('Load stats error:', error);
+      }
+    }
+    
+    function renderData() {
+      if (filteredData.length === 0) {
+        document.getElementById('tableView').style.display = 'none';
+        document.getElementById('calendarView').classList.remove('active');
+        document.getElementById('emptyState').classList.remove('hidden');
+        return;
+      }
+      
+      document.getElementById('emptyState').classList.add('hidden');
+      
+      if (currentView === 'table') {
+        renderTableView();
+      } else {
+        renderCalendarView();
+      }
+    }
+    
+    function renderTableView() {
+      document.getElementById('tableView').style.display = 'block';
+      document.getElementById('calendarView').classList.remove('active');
+      
+      const head = document.getElementById('tableHead');
+      const body = document.getElementById('tableBody');
+      
+      // Render headers
+      head.innerHTML = '<tr>' + 
+        allData.headers.map(h => `<th>${h}</th>`).join('') +
+        '<th>Actions</th>' +
+        '</tr>';
+      
+      // Render rows
+      body.innerHTML = filteredData.map(row => {
+        const cells = allData.headers.map(header => {
+          let value = row[header];
+          if (value instanceof Date) {
+            value = value.toLocaleDateString();
+          } else if (value === null || value === undefined) {
+            value = '';
+          }
+          return `<td>${escapeHtml(value)}</td>`;
+        }).join('');
+        
+        const statusClass = row['Status'] ? row['Status'].toLowerCase() : '';
+        
+        return `<tr style="background-color: ${row._color || '#fff'}; color: #fff;">
+          ${cells}
+          <td class="action-buttons">
+            <button class="btn-sm btn-edit" onclick="editRoom(${row._rowIndex})">Edit</button>
+            <button class="btn-sm btn-delete" onclick="deleteRoom(${row._rowIndex})">Delete</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+    
+    function renderCalendarView() {
+      document.getElementById('tableView').style.display = 'none';
+      document.getElementById('calendarView').classList.add('active');
+      
+      const grid = document.getElementById('calendarGrid');
+      
+      // Sort by end date
+      const sorted = [...filteredData].sort((a, b) => {
+        const dateA = a['End of Tenancy Aggrement'];
+        const dateB = b['End of Tenancy Aggrement'];
+        if (!dateA && !dateB) return 0;
+        if (!dateA) return 1;
+        if (!dateB) return -1;
+        return new Date(dateA) - new Date(dateB);
+      });
+      
+      grid.innerHTML = sorted.map(row => {
+        const endDate = row['End of Tenancy Aggrement'];
+        const daysRemaining = row['Days Remaining'] !== null && row['Days Remaining'] !== undefined 
+          ? row['Days Remaining'] 
+          : 'N/A';
+        const status = row['Status'] || 'Unknown';
+        const statusClass = status.toLowerCase();
+        
+        const endDateStr = endDate instanceof Date 
+          ? endDate.toLocaleDateString() 
+          : (endDate || 'N/A');
+        
+        return `
+          <div class="calendar-card ${statusClass}" onclick="editRoom(${row._rowIndex})">
+            <h3>${escapeHtml(row['Room No.'] || 'N/A')}</h3>
+            <div class="meta"><strong>Tenant:</strong> ${escapeHtml(row['Tenant Name'] || 'N/A')}</div>
+            <div class="meta"><strong>End Date:</strong> ${endDateStr}</div>
+            <div class="meta"><strong>Days Remaining:</strong> ${daysRemaining}</div>
+            <div class="meta"><strong>Status:</strong> ${status}</div>
+            ${row['Rent Balance (GHC)'] ? `<div class="meta"><strong>Balance:</strong> GHC ${parseFloat(row['Rent Balance (GHC)']).toFixed(2)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+    
+    function switchView(view) {
+      currentView = view;
+      document.querySelectorAll('.view-toggle button').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      event.target.classList.add('active');
+      renderData();
+    }
+    
+    function filterData() {
+      const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+      const statusFilter = document.getElementById('statusFilter').value;
+      
+      filteredData = allData.rows.filter(row => {
+        // Search filter
+        const matchesSearch = !searchTerm || Object.values(row).some(value => {
+          if (value === null || value === undefined) return false;
+          return String(value).toLowerCase().includes(searchTerm);
+        });
+        
+        // Status filter
+        const matchesStatus = !statusFilter || row['Status'] === statusFilter;
+        
+        return matchesSearch && matchesStatus;
+      });
+      
+      renderData();
+    }
+    
+    function openAddModal() {
+      editingRowIndex = null;
+      document.getElementById('modalTitle').textContent = 'Add Room';
+      document.getElementById('roomForm').reset();
+      document.getElementById('roomModal').classList.add('active');
+    }
+    
+    function editRoom(rowIndex) {
+      editingRowIndex = rowIndex;
+      const row = allData.rows.find(r => r._rowIndex === rowIndex);
+      if (!row) return;
+      
+      document.getElementById('modalTitle').textContent = 'Edit Room';
+      document.getElementById('roomNo').value = row['Room No.'] || '';
+      document.getElementById('tenantName').value = row['Tenant Name'] || '';
+      
+      // Format dates for input
+      if (row['Start/Renewal of Tenancy']) {
+        const startDate = row['Start/Renewal of Tenancy'] instanceof Date 
+          ? row['Start/Renewal of Tenancy'] 
+          : new Date(row['Start/Renewal of Tenancy']);
+        document.getElementById('startDate').value = formatDateForInput(startDate);
+      }
+      
+      if (row['End of Tenancy Aggrement']) {
+        const endDate = row['End of Tenancy Aggrement'] instanceof Date 
+          ? row['End of Tenancy Aggrement'] 
+          : new Date(row['End of Tenancy Aggrement']);
+        document.getElementById('endDate').value = formatDateForInput(endDate);
+      }
+      
+      document.getElementById('totalDue').value = row['Total Amount Due (GHC)'] || '';
+      document.getElementById('totalPaid').value = row['Total Amount Paid (GHC)'] || '';
+      document.getElementById('rentBalance').value = row['Rent Balance (GHC)'] || '';
+      document.getElementById('telNumber').value = row['Tel Number'] || '';
+      document.getElementById('ecgMeter').value = row['ECG Meter No.'] || '';
+      document.getElementById('email').value = row['E-Mail'] || '';
+      document.getElementById('link').value = row['Link To Tenant Info'] || '';
+      document.getElementById('notes').value = row['Notes'] || '';
+      
+      document.getElementById('roomModal').classList.add('active');
+    }
+    
+    function formatDateForInput(date) {
+      if (!date) return '';
+      const d = date instanceof Date ? date : new Date(date);
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+    
+    function closeModal() {
+      document.getElementById('roomModal').classList.remove('active');
+    }
+    
+    async function saveRoom(event) {
+      event.preventDefault();
+      
+      const sessionToken = localStorage.getItem('sessionToken');
+      const userEmail = localStorage.getItem('userEmail');
+      
+      const roomData = {
+        'Room No.': document.getElementById('roomNo').value,
+        'Tenant Name': document.getElementById('tenantName').value,
+        'Start/Renewal of Tenancy': document.getElementById('startDate').value,
+        'End of Tenancy Aggrement': document.getElementById('endDate').value,
+        'Total Amount Due (GHC)': document.getElementById('totalDue').value || 0,
+        'Total Amount Paid (GHC)': document.getElementById('totalPaid').value || 0,
+        'Rent Balance (GHC)': document.getElementById('rentBalance').value || 0,
+        'Tel Number': document.getElementById('telNumber').value,
+        'ECG Meter No.': document.getElementById('ecgMeter').value,
+        'E-Mail': document.getElementById('email').value,
+        'Link To Tenant Info': document.getElementById('link').value,
+        'Notes': document.getElementById('notes').value
+      };
+      
+      try {
+        const action = editingRowIndex ? 'updateRoom' : 'addRoom';
+        const body = {
+          action: action,
+          email: userEmail,
+          sessionToken: sessionToken,
+          roomData: roomData
+        };
+        
+        if (editingRowIndex) {
+          body.rowIndex = editingRowIndex;
+        }
+        
+        const response = await fetch(scriptUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body)
+        });
+        
+        if (!response.ok) {
+          if (response.status === 405) {
+            throw new Error('Method not allowed. Please redeploy the web app as a new version.');
+          }
+          const errorText = await response.text().catch(() => 'Unknown error');
+          throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
+        }
+        
+        // Parse JSON with error handling
+        let result;
+        try {
+          const responseText = await response.text();
+          result = JSON.parse(responseText);
+        } catch (parseError) {
+          throw new Error('Invalid response from server. Please check the deployment.');
+        }
+        
+        if (result.success) {
+          showToast(result.message || 'Room saved successfully', 'success');
+          closeModal();
+          await loadData();
+          await loadStats();
+        } else {
+          if (result.message === 'Unauthorized') {
+            logout();
+          } else {
+            showToast('Error: ' + result.message, 'error');
+          }
+        }
+      } catch (error) {
+        showToast(error.message || 'Connection error. Please try again.', 'error');
+        console.error('Save error:', error);
+      }
+    }
+    
+    async function deleteRoom(rowIndex) {
+      if (!confirm('Are you sure you want to delete this room?')) {
+        return;
+      }
+      
+      const sessionToken = localStorage.getItem('sessionToken');
+      const userEmail = localStorage.getItem('userEmail');
+      
+      try {
+        const response = await fetch(scriptUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: 'deleteRoom',
+            email: userEmail,
+            sessionToken: sessionToken,
+            rowIndex: rowIndex
+          })
+        });
+        
+        if (!response.ok) {
+          if (response.status === 405) {
+            throw new Error('Method not allowed. Please redeploy the web app as a new version.');
+          }
+          const errorText = await response.text().catch(() => 'Unknown error');
+          throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
+        }
+        
+        // Parse JSON with error handling
+        let result;
+        try {
+          const responseText = await response.text();
+          result = JSON.parse(responseText);
+        } catch (parseError) {
+          throw new Error('Invalid response from server. Please check the deployment.');
+        }
+        
+        if (result.success) {
+          showToast('Room deleted successfully', 'success');
+          await loadData();
+          await loadStats();
+        } else {
+          if (result.message === 'Unauthorized') {
+            logout();
+          } else {
+            showToast('Error: ' + result.message, 'error');
+          }
+        }
+      } catch (error) {
+        const errorMessage = error.message || 'Connection error. Please try again.';
+        showToast(errorMessage, 'error');
+        console.error('Delete error:', error);
+      }
+    }
+    
+    function logout() {
+      localStorage.removeItem('sessionToken');
+      localStorage.removeItem('userEmail');
+      // Remove /exec from URL when redirecting to login
+      const loginUrl = scriptUrl.replace('/exec', '') + '?action=login';
+      window.location.href = loginUrl;
+    }
+    
+    function showToast(message, type = 'success') {
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.style.animation = 'toastSlideIn 0.3s ease reverse';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+    
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+    
+    // Close modal on outside click
+    document.getElementById('roomModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeModal();
+      }
+    });
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KUB Weija - Room Rental Management</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+
+    /* Login Page Styles */
+    .login-container {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .login-box {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    .login-box h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 8px;
+      font-size: 28px;
+    }
+
+    .login-box .subtitle {
+      text-align: center;
+      color: #666;
+      margin-bottom: 32px;
+      font-size: 14px;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    .form-group label {
+      display: block;
+      margin-bottom: 8px;
+      color: #333;
+      font-weight: 500;
+    }
+
+    .form-group input, .form-group textarea {
+      width: 100%;
+      padding: 14px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 16px;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      font-family: inherit;
+    }
+
+    .form-group textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .form-group input:focus, .form-group textarea:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .btn {
+      padding: 14px 24px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      background: #f0f0f0;
+      color: #333;
+    }
+
+    .btn-secondary:hover {
+      background: #e0e0e0;
+      box-shadow: none;
+    }
+
+    .btn-danger {
+      background: #F44336;
+    }
+
+    .btn-danger:hover {
+      box-shadow: 0 8px 20px rgba(244, 67, 54, 0.4);
+    }
+
+    .btn-success {
+      background: #4CAF50;
+    }
+
+    .btn-success:hover {
+      box-shadow: 0 8px 20px rgba(76, 175, 80, 0.4);
+    }
+
+    .error-message {
+      background: #fee;
+      color: #c00;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      display: none;
+    }
+
+    .success-message {
+      background: #efe;
+      color: #070;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      display: none;
+    }
+
+    .register-link {
+      text-align: center;
+      margin-top: 20px;
+      color: #666;
+      font-size: 14px;
+    }
+
+    .register-link a {
+      color: #667eea;
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .register-link a:hover {
+      text-decoration: underline;
+    }
+
+    /* Dashboard Styles */
+    .dashboard {
+      display: none;
+      background: #f5f7fa;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: white;
+      padding: 16px 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .header h1 {
+      color: #333;
+      font-size: 24px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .user-email {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .logout-btn {
+      padding: 8px 16px;
+      background: #f0f0f0;
+      color: #333;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+
+    .logout-btn:hover {
+      background: #e0e0e0;
+    }
+
+    /* Stats Cards */
+    .stats-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      padding: 24px;
+    }
+
+    .stat-card {
+      background: white;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .stat-card h3 {
+      color: #666;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+
+    .stat-card .value {
+      font-size: 32px;
+      font-weight: 700;
+      color: #333;
+    }
+
+    .stat-card.safe .value { color: #4CAF50; }
+    .stat-card.attention .value { color: #FFC107; }
+    .stat-card.warning .value { color: #FF9800; }
+    .stat-card.critical .value { color: #F44336; }
+
+    /* Table Container */
+    .table-container {
+      padding: 0 24px 24px;
+    }
+
+    .table-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .table-header h2 {
+      color: #333;
+      font-size: 20px;
+    }
+
+    .table-header-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .search-box {
+      padding: 10px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      width: 300px;
+      font-size: 14px;
+    }
+
+    .search-box:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+
+    .table-wrapper {
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 14px 16px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+
+    th {
+      background: #f8f9fa;
+      font-weight: 600;
+      color: #555;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    td {
+      color: #333;
+      font-size: 14px;
+    }
+
+    tr:hover {
+      background: #f8f9fa;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: white;
+    }
+
+    .status-safe { background: #4CAF50; }
+    .status-attention { background: #FFC107; color: #333; }
+    .status-warning { background: #FF9800; }
+    .status-critical { background: #F44336; }
+    .status-invalid { background: #808080; }
+
+    .action-btns {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: opacity 0.2s;
+    }
+
+    .action-btn:hover {
+      opacity: 0.8;
+    }
+
+    .action-btn.edit {
+      background: #667eea;
+      color: white;
+    }
+
+    .action-btn.delete {
+      background: #F44336;
+      color: white;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #666;
+    }
+
+    .loading-spinner {
+      display: inline-block;
+      width: 40px;
+      height: 40px;
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 16px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .no-data {
+      text-align: center;
+      padding: 60px;
+      color: #999;
+    }
+
+    .no-data-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+    }
+
+    /* Modal Styles */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal {
+      background: white;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 600px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    .modal-header {
+      padding: 24px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-header h2 {
+      color: #333;
+      font-size: 20px;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 24px;
+      cursor: pointer;
+      color: #999;
+      padding: 4px;
+    }
+
+    .modal-close:hover {
+      color: #333;
+    }
+
+    .modal-body {
+      padding: 24px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .modal-footer {
+      padding: 16px 24px;
+      border-top: 1px solid #eee;
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    /* Toast Notifications */
+    .toast-container {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .toast {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: white;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+      min-width: 300px;
+      max-width: 400px;
+      pointer-events: auto;
+      animation: slideIn 0.3s ease-out;
+      transform-origin: top right;
+    }
+
+    .toast.hiding {
+      animation: slideOut 0.3s ease-in forwards;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateX(100px) scale(0.9);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+      }
+    }
+
+    @keyframes slideOut {
+      from {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+      }
+      to {
+        opacity: 0;
+        transform: translateX(100px) scale(0.9);
+      }
+    }
+
+    .toast-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 14px;
+    }
+
+    .toast.success .toast-icon {
+      background: #e8f5e9;
+      color: #4CAF50;
+    }
+
+    .toast.error .toast-icon {
+      background: #ffebee;
+      color: #F44336;
+    }
+
+    .toast.warning .toast-icon {
+      background: #fff3e0;
+      color: #FF9800;
+    }
+
+    .toast.info .toast-icon {
+      background: #e3f2fd;
+      color: #2196F3;
+    }
+
+    .toast-content {
+      flex: 1;
+    }
+
+    .toast-title {
+      font-weight: 600;
+      color: #333;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    .toast-message {
+      color: #666;
+      font-size: 13px;
+    }
+
+    .toast-close {
+      background: none;
+      border: none;
+      color: #999;
+      cursor: pointer;
+      padding: 4px;
+      font-size: 18px;
+      line-height: 1;
+      transition: color 0.2s;
+    }
+
+    .toast-close:hover {
+      color: #333;
+    }
+
+    .toast-progress {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 3px;
+      border-radius: 0 0 12px 12px;
+      animation: progress linear forwards;
+    }
+
+    .toast.success .toast-progress {
+      background: #4CAF50;
+    }
+
+    .toast.error .toast-progress {
+      background: #F44336;
+    }
+
+    .toast.warning .toast-progress {
+      background: #FF9800;
+    }
+
+    .toast.info .toast-progress {
+      background: #2196F3;
+    }
+
+    @keyframes progress {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .header {
+        flex-direction: column;
+        gap: 12px;
+        text-align: center;
+      }
+
+      .table-header {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .table-header-actions {
+        flex-direction: column;
+      }
+
+      .search-box {
+        width: 100%;
+      }
+
+      .table-wrapper {
+        overflow-x: auto;
+      }
+
+      table {
+        min-width: 900px;
+      }
+
+      .form-row {
+        grid-template-columns: 1fr;
+      }
+
+      .toast-container {
+        top: auto;
+        bottom: 24px;
+        left: 24px;
+        right: 24px;
+      }
+
+      .toast {
+        min-width: auto;
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Login Page -->
+  <div class="login-container" id="loginPage">
+    <div class="login-box">
+      <h1>KUB Weija</h1>
+      <p class="subtitle">Room Rental Management System</p>
+      
+      <div class="error-message" id="loginError"></div>
+      
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" name="email" required placeholder="Enter your email">
+        </div>
+        
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required placeholder="Enter your password">
+        </div>
+        
+        <button type="submit" class="btn btn-full" id="loginBtn">Sign In</button>
+      </form>
+      
+      <p class="register-link">
+        Don't have an account? <a href="#" id="showRegister">Register</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- Register Page -->
+  <div class="login-container" id="registerPage" style="display: none;">
+    <div class="login-box">
+      <h1>Create Account</h1>
+      <p class="subtitle">Register for KUB Weija</p>
+      
+      <div class="error-message" id="registerError"></div>
+      
+      <form id="registerForm">
+        <div class="form-group">
+          <label for="regEmail">Email Address</label>
+          <input type="email" id="regEmail" name="email" required placeholder="Enter your email">
+        </div>
+        
+        <div class="form-group">
+          <label for="regPassword">Password</label>
+          <input type="password" id="regPassword" name="password" required placeholder="Min. 8 characters" minlength="8">
+        </div>
+        
+        <div class="form-group">
+          <label for="regPasswordConfirm">Confirm Password</label>
+          <input type="password" id="regPasswordConfirm" name="passwordConfirm" required placeholder="Confirm your password">
+        </div>
+        
+        <button type="submit" class="btn btn-full" id="registerBtn">Create Account</button>
+      </form>
+      
+      <p class="register-link">
+        Already have an account? <a href="#" id="showLogin">Sign In</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="dashboard" id="dashboard">
+    <header class="header">
+      <h1>KUB Weija Dashboard</h1>
+      <div class="header-right">
+        <span class="user-email" id="userEmail"></span>
+        <button class="logout-btn" id="logoutBtn">Sign Out</button>
+      </div>
+    </header>
+
+    <!-- Stats -->
+    <div class="stats-container" id="statsContainer">
+      <div class="stat-card">
+        <h3>Total Rooms</h3>
+        <div class="value" id="statTotal">-</div>
+      </div>
+      <div class="stat-card safe">
+        <h3>Safe (>3 months)</h3>
+        <div class="value" id="statSafe">-</div>
+      </div>
+      <div class="stat-card attention">
+        <h3>Attention (3 months)</h3>
+        <div class="value" id="statAttention">-</div>
+      </div>
+      <div class="stat-card warning">
+        <h3>Warning (2 months)</h3>
+        <div class="value" id="statWarning">-</div>
+      </div>
+      <div class="stat-card critical">
+        <h3>Critical (≤1 month)</h3>
+        <div class="value" id="statCritical">-</div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-container">
+      <div class="table-header">
+        <h2>Room List</h2>
+        <div class="table-header-actions">
+          <input type="text" class="search-box" id="searchBox" placeholder="Search by room or tenant...">
+          <button class="btn btn-success" id="addRoomBtn">+ Add Room</button>
+        </div>
+      </div>
+      
+      <div class="table-wrapper">
+        <div class="loading" id="loadingIndicator">
+          <div class="loading-spinner"></div>
+          <p>Loading room data...</p>
+        </div>
+        
+        <table id="roomsTable" style="display: none;">
+          <thead>
+            <tr>
+              <th>Room No.</th>
+              <th>Tenant Name</th>
+              <th>End Date</th>
+              <th>Days Left</th>
+              <th>Status</th>
+              <th>Balance (GHC)</th>
+              <th>Tel Number</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="roomsTableBody">
+          </tbody>
+        </table>
+        
+        <div class="no-data" id="noDataMessage" style="display: none;">
+          <div class="no-data-icon">📋</div>
+          <p>No room data available</p>
+          <button class="btn" style="margin-top: 16px;" onclick="openAddModal()">Add First Room</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit/Add Modal -->
+  <div class="modal-overlay" id="roomModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">Edit Room</h2>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <form id="roomForm">
+        <div class="modal-body">
+          <div class="error-message" id="modalError"></div>
+          <div class="success-message" id="modalSuccess"></div>
+          
+          <input type="hidden" id="roomId">
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="roomNo">Room Number *</label>
+              <input type="text" id="roomNo" required placeholder="e.g., A101">
+            </div>
+            <div class="form-group">
+              <label for="tenantName">Tenant Name</label>
+              <input type="text" id="tenantName" placeholder="Full name">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="startDate">Start Date</label>
+              <input type="date" id="startDate">
+            </div>
+            <div class="form-group">
+              <label for="endDate">End Date</label>
+              <input type="date" id="endDate">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="totalDue">Total Due (GHC)</label>
+              <input type="number" id="totalDue" step="0.01" min="0" placeholder="0.00">
+            </div>
+            <div class="form-group">
+              <label for="totalPaid">Total Paid (GHC)</label>
+              <input type="number" id="totalPaid" step="0.01" min="0" placeholder="0.00">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="rentBalance">Rent Balance (GHC)</label>
+              <input type="number" id="rentBalance" step="0.01" placeholder="0.00">
+            </div>
+            <div class="form-group">
+              <label for="telNumber">Phone Number</label>
+              <input type="tel" id="telNumber" placeholder="e.g., 0241234567">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="ecgMeterNo">ECG Meter No.</label>
+              <input type="text" id="ecgMeterNo" placeholder="Meter number">
+            </div>
+            <div class="form-group">
+              <label for="tenantEmail">Email</label>
+              <input type="email" id="tenantEmail" placeholder="tenant@email.com">
+            </div>
+          </div>
+          
+          <div class="form-group">
+            <label for="linkToTenantInfo">Link to Tenant Info</label>
+            <input type="url" id="linkToTenantInfo" placeholder="https://...">
+          </div>
+          
+          <div class="form-group">
+            <label for="notes">Notes</label>
+            <textarea id="notes" placeholder="Additional notes..."></textarea>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn" id="saveRoomBtn">Save Room</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal-overlay" id="deleteModal">
+    <div class="modal" style="max-width: 400px;">
+      <div class="modal-header">
+        <h2>Confirm Delete</h2>
+        <button class="modal-close" onclick="closeDeleteModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>Are you sure you want to delete room <strong id="deleteRoomNo"></strong>?</p>
+        <p style="color: #666; margin-top: 8px;">This action cannot be undone.</p>
+        <input type="hidden" id="deleteRoomId">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KUB Weija - Login</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    
+    .login-container {
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      padding: 40px;
+      width: 100%;
+      max-width: 420px;
+      animation: fadeIn 0.5s ease-in;
+    }
+    
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(-20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .logo {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    
+    .logo h1 {
+      color: #667eea;
+      font-size: 32px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    
+    .logo p {
+      color: #666;
+      font-size: 14px;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: #333;
+      font-weight: 500;
+      font-size: 14px;
+    }
+    
+    input {
+      width: 100%;
+      padding: 12px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 16px;
+      transition: all 0.3s ease;
+    }
+    
+    input:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    
+    .btn {
+      width: 100%;
+      padding: 14px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      margin-top: 10px;
+    }
+    
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+    }
+    
+    .btn:active {
+      transform: translateY(0);
+    }
+    
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+    
+    .alert {
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      animation: slideDown 0.3s ease;
+    }
+    
+    @keyframes slideDown {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .alert-error {
+      background: #fee;
+      color: #c33;
+      border: 1px solid #fcc;
+    }
+    
+    .alert-success {
+      background: #efe;
+      color: #3c3;
+      border: 1px solid #cfc;
+    }
+    
+    .alert-info {
+      background: #eef;
+      color: #33c;
+      border: 1px solid #ccf;
+    }
+    
+    .loading {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 0.8s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    
+    .setup-mode {
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-radius: 10px;
+      padding: 15px;
+      margin-bottom: 20px;
+      color: #856404;
+      font-size: 14px;
+    }
+    
+    .setup-mode h3 {
+      margin-bottom: 10px;
+      color: #856404;
+    }
+    
+    .hidden {
+      display: none;
+    }
+    
+    .footer {
+      text-align: center;
+      margin-top: 30px;
+      color: #999;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-container">
+    <div class="logo">
+      <h1>🏢 KUB Weija</h1>
+      <p>Room Rental Management System</p>
+    </div>
+    
+    <div id="setupMode" class="setup-mode hidden">
+      <h3>🔐 First Time Setup</h3>
+      <p>This appears to be your first login. Please set a password for your account.</p>
+    </div>
+    
+    <div id="alertContainer"></div>
+    
+    <form id="loginForm">
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input 
+          type="email" 
+          id="email" 
+          name="email" 
+          required 
+          placeholder="your-email@example.com"
+          autocomplete="email"
+        >
+      </div>
+      
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input 
+          type="password" 
+          id="password" 
+          name="password" 
+          required 
+          placeholder="Enter your password"
+          autocomplete="current-password"
+        >
+      </div>
+      
+      <button type="submit" id="submitBtn" class="btn">
+        <span id="btnText">Login</span>
+        <span id="btnLoader" class="loading hidden"></span>
+      </button>
+      
+      <button type="button" id="setupBtn" class="btn hidden" style="background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);">
+        <span id="setupBtnText">Set Password</span>
+        <span id="setupBtnLoader" class="loading hidden"></span>
+      </button>
+    </form>
+    
+    <div class="footer">
+      <p>© 2024 KUB Weija Management</p>
+    </div>
+  </div>
+
+  <script>
+    // Get script URL - use current page URL to ensure same-origin requests
+    // This avoids CORS issues when HTML and API are on the same domain
+    let scriptUrl = window.location.href.split('?')[0];
+    
+    // Ensure URL uses /exec endpoint (required for POST requests)
+    // If it's /dev (test mode), we need to use /exec for the actual deployment
+    if (scriptUrl.endsWith('/dev')) {
+      // In dev mode, we need the deployed URL, but for now use exec
+      scriptUrl = scriptUrl.replace('/dev', '/exec');
+    } else if (!scriptUrl.endsWith('/exec')) {
+      // Ensure it ends with /exec
+      scriptUrl = scriptUrl.replace(/\/$/, '') + '/exec';
+    }
+    
+    // Store for debugging
+    console.log('Script URL:', scriptUrl);
+    
+    let isSetupMode = false;
+    
+    // Check if we're in setup mode (no password set yet)
+    document.getElementById('email').addEventListener('blur', async function() {
+      const email = this.value.trim();
+      if (email) {
+        // Try to login first - if it fails with "password not set", enable setup mode
+        // For now, we'll detect setup mode after first failed login attempt
+      }
+    });
+    
+    // Handle form submission
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      
+      if (!email || !password) {
+        showAlert('Please fill in all fields', 'error');
+        return;
+      }
+      
+      if (isSetupMode) {
+        await setupPassword(email, password);
+      } else {
+        await authenticate(email, password);
+      }
+    });
+    
+    // Setup password button
+    document.getElementById('setupBtn').addEventListener('click', async function() {
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      
+      if (!email || !password) {
+        showAlert('Please fill in all fields', 'error');
+        return;
+      }
+      
+      await setupPassword(email, password);
+    });
+    
+    async function authenticate(email, password) {
+      const submitBtn = document.getElementById('submitBtn');
+      const btnText = document.getElementById('btnText');
+      const btnLoader = document.getElementById('btnLoader');
+      
+      setLoading(submitBtn, btnText, btnLoader, true);
+      hideAlert();
+      
+      try {
+        console.log('Making request to:', scriptUrl);
+        console.log('Request origin:', window.location.origin);
+        console.log('Target origin:', new URL(scriptUrl).origin);
+        
+        const response = await fetch(scriptUrl, {
+          method: 'POST',
+          mode: 'cors', // Explicitly enable CORS
+          cache: 'no-cache',
+          credentials: 'omit',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: 'authenticate',
+            email: email,
+            password: password
+          })
+        });
+        
+        console.log('Response status:', response.status);
+        console.log('Response headers:', [...response.headers.entries()]);
+        
+        if (!response.ok) {
+          // Handle HTTP errors
+          if (response.status === 405) {
+            throw new Error('Method not allowed. Please redeploy the web app as a new version.');
+          }
+          const errorText = await response.text().catch(() => 'Unknown error');
+          throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
+        }
+        
+        // Parse JSON with error handling
+        let result;
+        try {
+          const responseText = await response.text();
+          result = JSON.parse(responseText);
+        } catch (parseError) {
+          throw new Error('Invalid response from server. Please check the deployment.');
+        }
+        
+        if (result.success) {
+          // Store session
+          localStorage.setItem('sessionToken', result.sessionToken);
+          localStorage.setItem('userEmail', result.email);
+          
+          showAlert('Login successful! Redirecting...', 'success');
+          
+          // Redirect to dashboard
+          setTimeout(() => {
+            // Ensure we use the correct URL format (remove /exec if present, it will be added back)
+            const dashboardUrl = scriptUrl.replace('/exec', '') + '?action=dashboard';
+            window.location.href = dashboardUrl;
+          }, 1000);
+        } else {
+          // Check if password needs to be set
+          if (result.message && result.message.includes('not set')) {
+            enableSetupMode();
+          } else {
+            showAlert(result.message || 'Invalid email or password', 'error');
+          }
+        }
+      } catch (error) {
+        const errorMessage = error.message || 'Connection error. Please try again.';
+        showAlert(errorMessage, 'error');
+        console.error('Authentication error:', error);
+      } finally {
+        setLoading(submitBtn, btnText, btnLoader, false);
+      }
+    }
+    
+    async function setupPassword(email, password) {
+      const setupBtn = document.getElementById('setupBtn');
+      const setupBtnText = document.getElementById('setupBtnText');
+      const setupBtnLoader = document.getElementById('setupBtnLoader');
+      
+      setLoading(setupBtn, setupBtnText, setupBtnLoader, true);
+      hideAlert();
+      
+      try {
+        console.log('Making setPassword request to:', scriptUrl);
+        
+        const response = await fetch(scriptUrl, {
+          method: 'POST',
+          mode: 'cors', // Explicitly enable CORS
+          cache: 'no-cache',
+          credentials: 'omit',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: 'setPassword',
+            email: email,
+            password: password
+          })
+        });
+        
+        if (!response.ok) {
+          if (response.status === 405) {
+            throw new Error('Method not allowed. Please redeploy the web app as a new version.');
+          }
+          const errorText = await response.text().catch(() => 'Unknown error');
+          throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
+        }
+        
+        // Parse JSON with error handling
+        let result;
+        try {
+          const responseText = await response.text();
+          result = JSON.parse(responseText);
+        } catch (parseError) {
+          throw new Error('Invalid response from server. Please check the deployment.');
+        }
+        
+        if (result.success) {
+          showAlert('Password set successfully! You can now login.', 'success');
+          isSetupMode = false;
+          document.getElementById('setupMode').classList.add('hidden');
+          document.getElementById('setupBtn').classList.add('hidden');
+          document.getElementById('submitBtn').classList.remove('hidden');
+          document.getElementById('password').value = '';
+        } else {
+          showAlert(result.message || 'Failed to set password', 'error');
+        }
+      } catch (error) {
+        const errorMessage = error.message || 'Connection error. Please try again.';
+        showAlert(errorMessage, 'error');
+        console.error('Setup error:', error);
+      } finally {
+        setLoading(setupBtn, setupBtnText, setupBtnLoader, false);
+      }
+    }
+    
+    function enableSetupMode() {
+      isSetupMode = true;
+      document.getElementById('setupMode').classList.remove('hidden');
+      document.getElementById('setupBtn').classList.remove('hidden');
+      document.getElementById('submitBtn').classList.add('hidden');
+    }
+    
+    function setLoading(btn, text, loader, loading) {
+      if (loading) {
+        btn.disabled = true;
+        text.textContent = 'Please wait...';
+        loader.classList.remove('hidden');
+      } else {
+        btn.disabled = false;
+        text.textContent = isSetupMode ? 'Set Password' : 'Login';
+        loader.classList.add('hidden');
+      }
+    }
+    
+    function showAlert(message, type = 'info') {
+      const container = document.getElementById('alertContainer');
+      container.innerHTML = `<div class="alert alert-${type}">${message}</div>`;
+      container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    
+    function hideAlert() {
+      document.getElementById('alertContainer').innerHTML = '';
+    }
+    
+    // Check if already logged in
+    window.addEventListener('DOMContentLoaded', function() {
+      const sessionToken = localStorage.getItem('sessionToken');
+      const userEmail = localStorage.getItem('userEmail');
+      
+      if (sessionToken && userEmail) {
+        // Verify session is still valid by redirecting to dashboard
+        window.location.href = scriptUrl + '?action=dashboard';
+      }
+    });
+  </script>
+</body>
+</html>
+
