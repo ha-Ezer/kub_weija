@@ -12,7 +12,7 @@
     "dev": "tsx watch server/index.ts",
     "start": "node dist/server/index.js",
     "build": "tsc && npm run copy-static",
-    "copy-static": "cp -r web dist/"
+    "copy-static": "cp -r web dist/server/"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
