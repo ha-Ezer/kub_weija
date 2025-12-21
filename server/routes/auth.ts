@@ -21,14 +21,19 @@ console.log('==================');
  * Format: ALLOWED_EMAILS=email1@example.com,email2@example.com
  */
 function getAllowedEmails(): string[] {
-  const allowedEmails = process.env.ALLOWED_EMAILS || '';
-  if (!allowedEmails.trim()) {
+  let allowedEmails = process.env.ALLOWED_EMAILS || '';
+  
+  // Clean up any leading/trailing whitespace, tabs, or accidental = signs
+  allowedEmails = allowedEmails.trim().replace(/^[\s\t=]+/, '').replace(/[\s\t=]+$/, '');
+  
+  if (!allowedEmails) {
     return []; // Empty means no whitelist (allow all - for development)
   }
+  
   return allowedEmails
     .split(',')
-    .map(email => email.trim().toLowerCase())
-    .filter(email => email.length > 0);
+    .map(email => email.trim().replace(/^=+/, '').toLowerCase()) // Also strip = from individual emails
+    .filter(email => email.length > 0 && email.includes('@'));
 }
 
 /**
