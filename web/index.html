@@ -70,6 +70,35 @@
       font-family: inherit;
     }
 
+    /* Password field with toggle */
+    .password-wrapper {
+      position: relative;
+    }
+
+    .password-wrapper input {
+      padding-right: 50px;
+    }
+
+    .password-toggle {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+      color: #666;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .password-toggle:hover {
+      color: #333;
+    }
+
     .form-group textarea {
       resize: vertical;
       min-height: 80px;
@@ -688,7 +717,10 @@
         
         <div class="form-group">
           <label for="password">Password</label>
-          <input type="password" id="password" name="password" required placeholder="Enter your password">
+          <div class="password-wrapper">
+            <input type="password" id="password" name="password" required placeholder="Enter your password">
+            <button type="button" class="password-toggle" onclick="togglePassword('password', this)">👁️</button>
+          </div>
         </div>
         
         <button type="submit" class="btn btn-full" id="loginBtn">Sign In</button>
@@ -716,12 +748,18 @@
         
         <div class="form-group">
           <label for="regPassword">Password</label>
-          <input type="password" id="regPassword" name="password" required placeholder="Min. 8 characters" minlength="8">
+          <div class="password-wrapper">
+            <input type="password" id="regPassword" name="password" required placeholder="Min. 8 characters" minlength="8">
+            <button type="button" class="password-toggle" onclick="togglePassword('regPassword', this)">👁️</button>
+          </div>
         </div>
         
         <div class="form-group">
           <label for="regPasswordConfirm">Confirm Password</label>
-          <input type="password" id="regPasswordConfirm" name="passwordConfirm" required placeholder="Confirm your password">
+          <div class="password-wrapper">
+            <input type="password" id="regPasswordConfirm" name="passwordConfirm" required placeholder="Confirm your password">
+            <button type="button" class="password-toggle" onclick="togglePassword('regPasswordConfirm', this)">👁️</button>
+          </div>
         </div>
         
         <button type="submit" class="btn btn-full" id="registerBtn">Create Account</button>
