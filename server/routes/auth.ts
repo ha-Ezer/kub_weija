@@ -32,13 +32,20 @@ function getAllowedEmails(): string[] {
 function isEmailAllowed(email: string): boolean {
   const allowedEmails = getAllowedEmails();
   
+  // Log for debugging
+  console.log('ALLOWED_EMAILS env:', process.env.ALLOWED_EMAILS);
+  console.log('Parsed allowed emails:', allowedEmails);
+  console.log('Checking email:', email.toLowerCase());
+  
   // If no whitelist is configured, allow all (development mode)
   if (allowedEmails.length === 0) {
     console.warn('WARNING: ALLOWED_EMAILS not configured. All registrations allowed.');
     return true;
   }
   
-  return allowedEmails.includes(email.toLowerCase());
+  const isAllowed = allowedEmails.includes(email.toLowerCase());
+  console.log('Is allowed:', isAllowed);
+  return isAllowed;
 }
 
 /**
