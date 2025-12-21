@@ -11,6 +11,11 @@ import { generateToken, authenticateToken, AuthenticatedRequest } from '../middl
 const router = Router();
 const SALT_ROUNDS = 12;
 
+// Log allowed emails on startup for debugging
+console.log('=== AUTH CONFIG ===');
+console.log('ALLOWED_EMAILS env var:', process.env.ALLOWED_EMAILS || '(not set)');
+console.log('==================');
+
 /**
  * Get list of allowed emails from environment variable
  * Format: ALLOWED_EMAILS=email1@example.com,email2@example.com
