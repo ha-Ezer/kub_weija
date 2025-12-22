@@ -379,9 +379,6 @@ async function loadData() {
   }
 }
 
-// State for room filtering
-let currentFilter = 'all';
-
 /**
  * Update stats display
  */
