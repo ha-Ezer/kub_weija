@@ -29,6 +29,8 @@ let auditLogs = [];
 let auditPagination = { page: 1, limit: 50, total: 0, totalPages: 0 };
 let auditFilters = { action_type: null };
 let currentFilter = 'all';
+let viewingRoomId = null;
+let isViewRoomEditing = false;
 
 // DOM Elements
 const loginPage = document.getElementById('loginPage');
@@ -809,18 +811,155 @@ function viewRoomDetails(roomId, event) {
   const room = allRooms.find(r => r.id === roomId);
   if (!room) return;
   
+  viewingRoomId = roomId;
+  isViewRoomEditing = false;
+  
+  renderViewRoomDetails(room, false);
+  
+  const viewModal = document.getElementById('viewRoomModal');
+  if (viewModal) {
+    viewModal.classList.add('active');
+  }
+}
+
+/**
+ * Render room details (read-only or editable)
+ */
+function renderViewRoomDetails(room, isEditing) {
   const viewModal = document.getElementById('viewRoomModal');
   const detailsContainer = document.getElementById('viewRoomDetails');
   const deleteFromViewBtn = document.getElementById('deleteFromViewBtn');
+  const editFromViewBtn = document.getElementById('editFromViewBtn');
+  const saveFromViewBtn = document.getElementById('saveFromViewBtn');
+  const closeViewBtn = document.getElementById('closeViewBtn');
+  const modalTitle = document.getElementById('viewRoomModalTitle');
   
   if (!viewModal || !detailsContainer) return;
   
-  const statusClass = getStatusClass(room.status);
-  const startDate = room.start_date ? formatDate(room.start_date) : '-';
-  const endDate = room.end_date ? formatDate(room.end_date) : '-';
-  const daysRemaining = room.daysRemaining !== null ? room.daysRemaining : '-';
+  isViewRoomEditing = isEditing;
   
-  detailsContainer.innerHTML = `
+  if (isEditing) {
+    // Render editable form
+    if (modalTitle) modalTitle.textContent = 'Edit Room';
+    if (editFromViewBtn) editFromViewBtn.style.display = 'none';
+    if (saveFromViewBtn) saveFromViewBtn.style.display = 'inline-block';
+    if (closeViewBtn) closeViewBtn.textContent = 'Cancel';
+    
+    const startDateValue = room.start_date ? formatDateForInput(room.start_date) : '';
+    const endDateValue = room.end_date ? formatDateForInput(room.end_date) : '';
+    
+    detailsContainer.innerHTML = `
+      <form id="viewRoomForm">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+          <div>
+            <h3 style="margin: 0 0 16px 0; color: var(--text);">Basic Information</h3>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Room Number *</label>
+              <input type="text" id="viewRoomNo" value="${escapeHtml(room.room_no || '')}" required style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Tenant Name</label>
+              <input type="text" id="viewTenantName" value="${escapeHtml(room.tenant_name || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div style="margin-bottom: 12px;">
+              <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Status:</strong>
+              <span class="status-badge ${getStatusClass(room.status)}">${escapeHtml(room.status || 'Unknown')}</span>
+            </div>
+            <div style="margin-bottom: 12px;">
+              <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Days Remaining:</strong>
+              <span>${room.daysRemaining !== null ? room.daysRemaining : '-'}</span>
+            </div>
+          </div>
+          
+          <div>
+            <h3 style="margin: 0 0 16px 0; color: var(--text);">Dates</h3>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Start Date</label>
+              <input type="date" id="viewStartDate" value="${startDateValue}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">End Date</label>
+              <input type="date" id="viewEndDate" value="${endDateValue}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+          </div>
+          
+          <div>
+            <h3 style="margin: 0 0 16px 0; color: var(--text);">Financial Information</h3>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Total Due (GHC)</label>
+              <input type="number" id="viewTotalDue" step="0.01" value="${room.total_due || 0}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Total Paid (GHC)</label>
+              <input type="number" id="viewTotalPaid" step="0.01" value="${room.total_paid || 0}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div style="margin-bottom: 12px;">
+              <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Rent Balance (GHC) <small style="color: var(--muted); font-weight: normal;">(Auto-calculated)</small></strong>
+              <input type="number" id="viewRentBalance" step="0.01" value="${room.rent_balance || 0}" readonly style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background-color: rgba(237, 232, 245, 0.5); cursor: not-allowed;">
+            </div>
+          </div>
+          
+          <div>
+            <h3 style="margin: 0 0 16px 0; color: var(--text);">Contact Information</h3>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Phone Number</label>
+              <input type="tel" id="viewTelNumber" value="${escapeHtml(room.tel_number || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">Email</label>
+              <input type="email" id="viewEmail" value="${escapeHtml(room.email || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+              <label style="color: var(--muted); display: block; margin-bottom: 4px;">ECG Meter No</label>
+              <input type="text" id="viewEcgMeterNo" value="${escapeHtml(room.ecg_meter_no || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+            </div>
+          </div>
+        </div>
+        
+        <div class="form-group" style="margin-top: 20px;">
+          <label style="color: var(--muted); display: block; margin-bottom: 4px;">Link to Tenant Info</label>
+          <input type="url" id="viewLinkToTenantInfo" value="${escapeHtml(room.link_to_tenant_info || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;">
+        </div>
+        
+        <div class="form-group" style="margin-top: 20px;">
+          <label style="color: var(--muted); display: block; margin-bottom: 4px;">Notes</label>
+          <textarea id="viewNotes" style="width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; min-height: 80px;">${escapeHtml(room.notes || '')}</textarea>
+        </div>
+      </form>
+    `;
+    
+    // Set up auto-calculation for rent balance
+    setTimeout(() => {
+      const totalDueInput = document.getElementById('viewTotalDue');
+      const totalPaidInput = document.getElementById('viewTotalPaid');
+      const rentBalanceInput = document.getElementById('viewRentBalance');
+      
+      if (totalDueInput && totalPaidInput && rentBalanceInput) {
+        const calcBalance = () => {
+          const totalDue = parseFloat(totalDueInput.value) || 0;
+          const totalPaid = parseFloat(totalPaidInput.value) || 0;
+          rentBalanceInput.value = (totalDue - totalPaid).toFixed(2);
+        };
+        
+        totalDueInput.addEventListener('input', calcBalance);
+        totalDueInput.addEventListener('change', calcBalance);
+        totalPaidInput.addEventListener('input', calcBalance);
+        totalPaidInput.addEventListener('change', calcBalance);
+      }
+    }, 100);
+  } else {
+    // Render read-only view
+    if (modalTitle) modalTitle.textContent = 'Room Details';
+    if (editFromViewBtn) editFromViewBtn.style.display = 'inline-block';
+    if (saveFromViewBtn) saveFromViewBtn.style.display = 'none';
+    if (closeViewBtn) closeViewBtn.textContent = 'Close';
+    
+    const statusClass = getStatusClass(room.status);
+    const startDate = room.start_date ? formatDate(room.start_date) : '-';
+    const endDate = room.end_date ? formatDate(room.end_date) : '-';
+    const daysRemaining = room.daysRemaining !== null ? room.daysRemaining : '-';
+    
+    detailsContainer.innerHTML = `
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
       <div>
         <h3 style="margin: 0 0 16px 0; color: var(--text);">Basic Information</h3>
@@ -905,17 +1044,92 @@ function viewRoomDetails(roomId, event) {
       </div>
     ` : ''}
   `;
+  }
   
-  // Set up delete button
+  // Set up buttons (for both edit and view modes)
   if (deleteFromViewBtn) {
     deleteFromViewBtn.style.display = 'block';
     deleteFromViewBtn.onclick = () => {
       closeViewRoomModal();
-      openDeleteModal(roomId, room.room_no || '');
+      openDeleteModal(room.id, room.room_no || '');
     };
   }
   
-  viewModal.classList.add('active');
+  if (editFromViewBtn && !isEditing) {
+    editFromViewBtn.onclick = () => {
+      renderViewRoomDetails(room, true);
+    };
+  }
+  
+  if (saveFromViewBtn && isEditing) {
+    saveFromViewBtn.onclick = async () => {
+      await saveRoomFromView();
+    };
+  }
+}
+
+/**
+ * Save room from view modal
+ */
+async function saveRoomFromView() {
+  if (!viewingRoomId) return;
+  
+  const saveBtn = document.getElementById('saveFromViewBtn');
+  const originalText = saveBtn ? saveBtn.textContent : 'Save Changes';
+  
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+  }
+  
+  try {
+    // Calculate rent balance
+    const totalDue = parseFloat(document.getElementById('viewTotalDue').value) || 0;
+    const totalPaid = parseFloat(document.getElementById('viewTotalPaid').value) || 0;
+    const rentBalance = totalDue - totalPaid;
+    
+    const roomData = {
+      room_no: document.getElementById('viewRoomNo').value,
+      tenant_name: document.getElementById('viewTenantName').value || null,
+      start_date: document.getElementById('viewStartDate').value || null,
+      end_date: document.getElementById('viewEndDate').value || null,
+      total_due: totalDue,
+      total_paid: totalPaid,
+      rent_balance: rentBalance,
+      tel_number: document.getElementById('viewTelNumber').value || null,
+      ecg_meter_no: document.getElementById('viewEcgMeterNo').value || null,
+      email: document.getElementById('viewEmail').value || null,
+      link_to_tenant_info: document.getElementById('viewLinkToTenantInfo').value || null,
+      notes: document.getElementById('viewNotes').value || null
+    };
+    
+    const data = await apiRequest(`/rooms/${viewingRoomId}`, {
+      method: 'PUT',
+      body: JSON.stringify(roomData)
+    });
+    
+    if (data.success) {
+      toastSuccess(`Room ${roomData.room_no} has been updated.`, 'Room Updated');
+      // Refresh data
+      await loadData();
+      // Refresh audit logs if on history tab
+      if (currentTab === 'history') {
+        loadAuditLogs(auditPagination.page, auditFilters);
+      }
+      // Update the view with new data
+      const updatedRoom = allRooms.find(r => r.id === viewingRoomId);
+      if (updatedRoom) {
+        renderViewRoomDetails(updatedRoom, false);
+      }
+    }
+  } catch (error) {
+    toastError(error.message, 'Update Failed');
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = originalText;
+    }
+  }
 }
 
 /**
@@ -926,6 +1140,8 @@ function closeViewRoomModal() {
   if (viewModal) {
     viewModal.classList.remove('active');
   }
+  viewingRoomId = null;
+  isViewRoomEditing = false;
 }
 
 /**

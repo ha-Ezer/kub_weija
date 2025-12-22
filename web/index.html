@@ -458,9 +458,16 @@
       color: white;
     }
 
-    .action-btn.delete {
+    .action-btn.delete,
+    .action-btn.btn-danger {
       background: #F44336;
       color: white;
+    }
+
+    .action-btn.delete:hover,
+    .action-btn.btn-danger:hover {
+      background: #d32f2f;
+      opacity: 0.9;
     }
 
     .loading {
@@ -1717,14 +1724,16 @@
   <div class="modal-overlay" id="viewRoomModal">
     <div class="modal" style="max-width: 700px;">
       <div class="modal-header">
-        <h2>Room Details</h2>
+        <h2 id="viewRoomModalTitle">Room Details</h2>
         <button class="modal-close" onclick="closeViewRoomModal()">&times;</button>
       </div>
       <div class="modal-body" id="viewRoomDetails">
         <!-- Details will be populated here -->
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeViewRoomModal()">Close</button>
+        <button type="button" class="btn btn-secondary" onclick="closeViewRoomModal()" id="closeViewBtn">Close</button>
+        <button type="button" class="btn" id="editFromViewBtn" style="display: none;">Edit</button>
+        <button type="button" class="btn" id="saveFromViewBtn" style="display: none;">Save Changes</button>
         <button type="button" class="btn btn-danger" id="deleteFromViewBtn" style="display: none;">Delete Room</button>
       </div>
     </div>
