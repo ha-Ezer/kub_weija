@@ -453,7 +453,7 @@ function renderRooms(rooms) {
     const balance = formatCurrency(room.rent_balance);
     
     return `
-      <tr data-id="${room.id}">
+      <tr class="clickable" data-id="${room.id}" onclick="viewRoomDetails(${room.id}, event)">
         <td>${escapeHtml(room.room_no || '-')}</td>
         <td>${escapeHtml(room.tenant_name || '-')}</td>
         <td>${endDate}</td>
@@ -462,8 +462,7 @@ function renderRooms(rooms) {
         <td>${balance}</td>
         <td>${escapeHtml(room.tel_number || '-')}</td>
         <td class="action-btns">
-          <button class="action-btn edit" onclick="openEditModal(${room.id})">Edit</button>
-          <button class="action-btn delete" onclick="openDeleteModal(${room.id}, '${escapeHtml(room.room_no || '')}')">Delete</button>
+          <button class="action-btn delete" onclick="event.stopPropagation(); openDeleteModal(${room.id}, '${escapeHtml(room.room_no || '')}')">Delete</button>
         </td>
       </tr>
     `;
@@ -799,6 +798,137 @@ roomForm.addEventListener('submit', async (e) => {
 });
 
 /**
+ * View Room Details Modal
+ */
+function viewRoomDetails(roomId, event) {
+  // Prevent event bubbling if clicking on action buttons
+  if (event) {
+    event.stopPropagation();
+  }
+  
+  const room = allRooms.find(r => r.id === roomId);
+  if (!room) return;
+  
+  const viewModal = document.getElementById('viewRoomModal');
+  const detailsContainer = document.getElementById('viewRoomDetails');
+  const deleteFromViewBtn = document.getElementById('deleteFromViewBtn');
+  
+  if (!viewModal || !detailsContainer) return;
+  
+  const statusClass = getStatusClass(room.status);
+  const startDate = room.start_date ? formatDate(room.start_date) : '-';
+  const endDate = room.end_date ? formatDate(room.end_date) : '-';
+  const daysRemaining = room.daysRemaining !== null ? room.daysRemaining : '-';
+  
+  detailsContainer.innerHTML = `
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+      <div>
+        <h3 style="margin: 0 0 16px 0; color: var(--text);">Basic Information</h3>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Room Number:</strong>
+          <span>${escapeHtml(room.room_no || '-')}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Tenant Name:</strong>
+          <span>${escapeHtml(room.tenant_name || '-')}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Status:</strong>
+          <span class="status-badge ${statusClass}">${escapeHtml(room.status || 'Unknown')}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Days Remaining:</strong>
+          <span>${daysRemaining}</span>
+        </div>
+      </div>
+      
+      <div>
+        <h3 style="margin: 0 0 16px 0; color: var(--text);">Dates</h3>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Start Date:</strong>
+          <span>${startDate}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">End Date:</strong>
+          <span>${endDate}</span>
+        </div>
+      </div>
+      
+      <div>
+        <h3 style="margin: 0 0 16px 0; color: var(--text);">Financial Information</h3>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Total Due:</strong>
+          <span>${formatCurrency(room.total_due || 0)}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Total Paid:</strong>
+          <span>${formatCurrency(room.total_paid || 0)}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Rent Balance:</strong>
+          <span style="font-weight: 600; color: ${parseFloat(room.rent_balance || 0) > 0 ? '#F44336' : '#4CAF50'};">
+            ${formatCurrency(room.rent_balance || 0)}
+          </span>
+        </div>
+      </div>
+      
+      <div>
+        <h3 style="margin: 0 0 16px 0; color: var(--text);">Contact Information</h3>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Phone Number:</strong>
+          <span>${escapeHtml(room.tel_number || '-')}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Email:</strong>
+          <span>${escapeHtml(room.email || '-')}</span>
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="color: var(--muted); display: block; margin-bottom: 4px;">ECG Meter No:</strong>
+          <span>${escapeHtml(room.ecg_meter_no || '-')}</span>
+        </div>
+      </div>
+    </div>
+    
+    ${room.link_to_tenant_info ? `
+      <div style="margin-top: 20px;">
+        <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Link to Tenant Info:</strong>
+        <a href="${escapeHtml(room.link_to_tenant_info)}" target="_blank" style="color: var(--c-700); text-decoration: none;">
+          ${escapeHtml(room.link_to_tenant_info)}
+        </a>
+      </div>
+    ` : ''}
+    
+    ${room.notes ? `
+      <div style="margin-top: 20px;">
+        <strong style="color: var(--muted); display: block; margin-bottom: 4px;">Notes:</strong>
+        <p style="margin: 0; color: var(--text); white-space: pre-wrap;">${escapeHtml(room.notes)}</p>
+      </div>
+    ` : ''}
+  `;
+  
+  // Set up delete button
+  if (deleteFromViewBtn) {
+    deleteFromViewBtn.style.display = 'block';
+    deleteFromViewBtn.onclick = () => {
+      closeViewRoomModal();
+      openDeleteModal(roomId, room.room_no || '');
+    };
+  }
+  
+  viewModal.classList.add('active');
+}
+
+/**
+ * Close View Room Modal
+ */
+function closeViewRoomModal() {
+  const viewModal = document.getElementById('viewRoomModal');
+  if (viewModal) {
+    viewModal.classList.remove('active');
+  }
+}
+
+/**
  * Open Delete Confirmation Modal
  */
 function openDeleteModal(roomId, roomNo) {
@@ -852,6 +982,13 @@ roomModal.addEventListener('click', (e) => {
   if (e.target === roomModal) closeModal();
 });
 
+const viewRoomModal = document.getElementById('viewRoomModal');
+if (viewRoomModal) {
+  viewRoomModal.addEventListener('click', (e) => {
+    if (e.target === viewRoomModal) closeViewRoomModal();
+  });
+}
+
 deleteModal.addEventListener('click', (e) => {
   if (e.target === deleteModal) closeDeleteModal();
 });
@@ -860,6 +997,7 @@ deleteModal.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeModal();
+    closeViewRoomModal();
     closeDeleteModal();
   }
 });

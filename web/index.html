@@ -402,6 +402,23 @@
       background: #f8f9fa;
     }
 
+    tr.clickable {
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    tr.clickable:hover {
+      background: rgba(112, 145, 230, 0.1);
+    }
+
+    .action-btns {
+      pointer-events: auto;
+    }
+
+    tr.clickable .action-btns button {
+      pointer-events: auto;
+    }
+
     .status-badge {
       display: inline-block;
       padding: 4px 12px;
@@ -853,6 +870,10 @@
 
     tr:hover {
       background: rgba(237, 232, 245, 0.55);
+    }
+
+    tr.clickable:hover {
+      background: rgba(112, 145, 230, 0.15);
     }
 
     .search-box {
@@ -1689,6 +1710,23 @@
           <button type="submit" class="btn" id="saveRoomBtn">Save Room</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- View Room Details Modal -->
+  <div class="modal-overlay" id="viewRoomModal">
+    <div class="modal" style="max-width: 700px;">
+      <div class="modal-header">
+        <h2>Room Details</h2>
+        <button class="modal-close" onclick="closeViewRoomModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="viewRoomDetails">
+        <!-- Details will be populated here -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeViewRoomModal()">Close</button>
+        <button type="button" class="btn btn-danger" id="deleteFromViewBtn" style="display: none;">Delete Room</button>
+      </div>
     </div>
   </div>
 
