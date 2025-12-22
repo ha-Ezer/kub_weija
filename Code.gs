@@ -1157,14 +1157,21 @@ function initializeSystem() {
   
   const lastCol = sheet.getLastColumn();
   
-  if (!hasStatus) {
+  // NOTE: Be careful with off-by-one errors here.
+  // When both columns are missing, we add:
+  // - Status at (lastCol + 1)
+  // - Days Remaining at (lastCol + 2)
+  // The decision must be based on whether we're ADDING Status, not whether it already existed.
+  const willAddStatus = !hasStatus;
+  const willAddDaysRemaining = !hasDaysRemaining;
+  
+  if (willAddStatus) {
     sheet.getRange(1, lastCol + 1).setValue(CONFIG.COLUMNS.STATUS);
   }
   
-  if (!hasDaysRemaining) {
-    // If we just added Status (!hasStatus), Days Remaining goes at lastCol + 2
-    // If Status already existed (hasStatus), Days Remaining goes at lastCol + 1
-    sheet.getRange(1, lastCol + (!hasStatus ? 2 : 1)).setValue(CONFIG.COLUMNS.DAYS_REMAINING);
+  if (willAddDaysRemaining) {
+    const daysCol = lastCol + (willAddStatus ? 2 : 1);
+    sheet.getRange(1, daysCol).setValue(CONFIG.COLUMNS.DAYS_REMAINING);
   }
   
   // Update color coding
