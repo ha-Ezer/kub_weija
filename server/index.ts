@@ -24,15 +24,18 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Determine static files path (production: dist/web, development: web)
-const staticPath = process.env.NODE_ENV === 'production'
-  ? path.join(__dirname, 'web')  // In production, compiled to dist/server, web is at dist/web
-  : path.join(__dirname, '..', 'web');  // In development, relative to server/
+const staticPath =
+  process.env.NODE_ENV === 'production'
+    ? path.join(__dirname, 'web') // In production, compiled to dist/server, web is at dist/web
+    : path.join(__dirname, '..', 'web'); // In development, relative to server/
 
 // Middleware
-app.use(cors({
-  origin: process.env.CORS_ORIGIN || '*',
-  credentials: true
-}));
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || '*',
+    credentials: true,
+  })
+);
 app.use(express.json());
 app.use(express.static(staticPath));
 
@@ -53,9 +56,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error('Server error:', err);
   res.status(500).json({
     success: false,
-    message: process.env.NODE_ENV === 'production' 
-      ? 'Internal server error' 
-      : err.message
+    message: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
   });
 });
 

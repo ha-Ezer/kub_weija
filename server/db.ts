@@ -15,7 +15,8 @@ export const pool = new Pool({
 });
 
 // Test connection on startup
-pool.query('SELECT NOW()')
+pool
+  .query('SELECT NOW()')
   .then(() => console.log('Database connected'))
   .catch((err) => console.error('Database connection error:', err.message));
 

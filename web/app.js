@@ -65,6 +65,9 @@ const auditPaginationInfo = document.getElementById('auditPaginationInfo');
 const auditActionFilter = document.getElementById('auditActionFilter');
 const refreshAuditBtn = document.getElementById('refreshAuditBtn');
 
+// Additional element references
+const exportRoomsBtn = document.getElementById('exportRoomsBtn');
+
 // Navigation toggles
 document.getElementById('showRegister').addEventListener('click', (e) => {
   e.preventDefault();
@@ -1241,29 +1244,6 @@ if (document.readyState === 'loading') {
   setupRentBalanceCalculation();
 }
 
-/**
- * Initialize app
- */
-function init() {
-  if (authToken && currentUser) {
-    // Verify token is still valid
-    apiRequest('/auth/me')
-      .then(data => {
-        if (data.success) {
-          showDashboard();
-        } else {
-          logout(false);
-          toastWarning('Your session has expired. Please sign in again.', 'Session Expired');
-        }
-      })
-      .catch(() => {
-        logout(false);
-      });
-  } else {
-    showLogin();
-  }
-}
-
 // ============================================
 // TAB SWITCHING
 // ============================================
@@ -1512,6 +1492,92 @@ if (refreshAuditBtn) {
   refreshAuditBtn.addEventListener('click', () => {
     loadAuditLogs(auditPagination.page, auditFilters);
   });
+}
+
+// ============================================
+// EXPORT CSV
+// ============================================
+
+/**
+ * Export rooms to CSV
+ */
+async function exportRoomsToCSV() {
+  try {
+    toastInfo('Preparing export...', 'Export');
+    
+    const response = await fetch(`${API_BASE}/rooms/export`, {
+      headers: {
+        'Authorization': `Bearer ${authToken}`
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error('Export failed');
+    }
+    
+    // Get the filename from Content-Disposition header or use default
+    const contentDisposition = response.headers.get('Content-Disposition');
+    let filename = 'kub_weija_rooms.csv';
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename="(.+)"/);
+      if (match) {
+        filename = match[1];
+      }
+    }
+    
+    // Create blob and download
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    
+    toastSuccess('Export completed', 'Export');
+  } catch (error) {
+    console.error('Export error:', error);
+    toastError('Failed to export rooms', 'Export Error');
+  }
+}
+
+// Export button handler
+if (exportRoomsBtn) {
+  exportRoomsBtn.addEventListener('click', exportRoomsToCSV);
+}
+
+// ============================================
+// URL HASH ROUTING
+// ============================================
+
+// ============================================
+// INITIALIZATION
+// ============================================
+
+/**
+ * Initialize the application
+ */
+function init() {
+  // Check if user is already logged in
+  if (authToken && currentUser) {
+    // Verify token is still valid
+    apiRequest('/auth/me')
+      .then(data => {
+        if (data.success) {
+          showDashboard();
+        } else {
+          logout(false);
+          toastWarning('Your session has expired. Please sign in again.', 'Session Expired');
+        }
+      })
+      .catch(() => {
+        logout(false);
+      });
+  } else {
+    showLogin();
+  }
 }
 
 // Start app

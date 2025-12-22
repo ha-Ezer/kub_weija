@@ -28,9 +28,9 @@ router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> 
 
     // Validate action_type if provided
     if (actionType && !['CREATE', 'UPDATE', 'DELETE'].includes(actionType)) {
-      res.status(400).json({ 
-        success: false, 
-        message: 'Invalid action_type. Must be CREATE, UPDATE, or DELETE' 
+      res.status(400).json({
+        success: false,
+        message: 'Invalid action_type. Must be CREATE, UPDATE, or DELETE',
       });
       return;
     }
@@ -58,17 +58,21 @@ router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     // Get total count
-    const countResult = await pool.query(`
+    const countResult = await pool.query(
+      `
       SELECT COUNT(*) as total
       FROM audit_logs
       ${whereClause}
-    `, params);
+    `,
+      params
+    );
 
     const total = parseInt(countResult.rows[0].total);
     const totalPages = Math.ceil(total / limit);
 
     // Get paginated logs with room_no from LEFT JOIN
-    const logsResult = await pool.query(`
+    const logsResult = await pool.query(
+      `
       SELECT 
         audit_logs.id,
         audit_logs.room_id,
@@ -84,7 +88,9 @@ router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> 
       ${whereClause}
       ORDER BY audit_logs.created_at DESC
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-    `, [...params, limit, offset]);
+    `,
+      [...params, limit, offset]
+    );
 
     res.json({
       success: true,
@@ -93,8 +99,8 @@ router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> 
         page,
         limit,
         total,
-        totalPages
-      }
+        totalPages,
+      },
     });
   } catch (error) {
     console.error('Get audit logs error:', error);
@@ -123,17 +129,21 @@ router.get('/:roomId', async (req: AuthenticatedRequest, res: Response): Promise
     const offset = (page - 1) * limit;
 
     // Get total count for this room
-    const countResult = await pool.query(`
+    const countResult = await pool.query(
+      `
       SELECT COUNT(*) as total
       FROM audit_logs
       WHERE room_id = $1
-    `, [roomIdNum]);
+    `,
+      [roomIdNum]
+    );
 
     const total = parseInt(countResult.rows[0].total);
     const totalPages = Math.ceil(total / limit);
 
     // Get paginated logs with room_no from LEFT JOIN
-    const logsResult = await pool.query(`
+    const logsResult = await pool.query(
+      `
       SELECT 
         audit_logs.id,
         audit_logs.room_id,
@@ -149,7 +159,9 @@ router.get('/:roomId', async (req: AuthenticatedRequest, res: Response): Promise
       WHERE audit_logs.room_id = $1
       ORDER BY audit_logs.created_at DESC
       LIMIT $2 OFFSET $3
-    `, [roomIdNum, limit, offset]);
+    `,
+      [roomIdNum, limit, offset]
+    );
 
     res.json({
       success: true,
@@ -158,8 +170,8 @@ router.get('/:roomId', async (req: AuthenticatedRequest, res: Response): Promise
         page,
         limit,
         total,
-        totalPages
-      }
+        totalPages,
+      },
     });
   } catch (error) {
     console.error('Get room audit logs error:', error);
@@ -168,4 +180,3 @@ router.get('/:roomId', async (req: AuthenticatedRequest, res: Response): Promise
 });
 
 export { router as auditRouter };
-
