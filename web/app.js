@@ -24,6 +24,10 @@ function togglePassword(inputId, button) {
 let authToken = localStorage.getItem('authToken');
 let currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
 let allRooms = [];
+let currentTab = 'rooms';
+let auditLogs = [];
+let auditPagination = { page: 1, limit: 50, total: 0, totalPages: 0 };
+let auditFilters = { action_type: null };
 
 // DOM Elements
 const loginPage = document.getElementById('loginPage');
@@ -317,6 +321,9 @@ function showDashboard() {
   if (currentUser) {
     userEmailSpan.textContent = currentUser.email;
   }
+  
+  // Initialize tabs
+  switchTab(currentTab);
   
   loadData();
 }
@@ -627,6 +634,10 @@ roomForm.addEventListener('submit', async (e) => {
         toastSuccess(`Room ${roomData.room_no} has been added.`, 'Room Added');
       }
       loadData(); // Refresh the table
+      // Refresh audit logs if on history tab
+      if (currentTab === 'history') {
+        loadAuditLogs(auditPagination.page, auditFilters);
+      }
     }
   } catch (error) {
     showError(modalError, error.message);
@@ -673,6 +684,10 @@ document.getElementById('confirmDeleteBtn').addEventListener('click', async () =
       closeDeleteModal();
       toastSuccess(`Room ${roomNo} has been deleted.`, 'Room Deleted');
       loadData(); // Refresh the table
+      // Refresh audit logs if on history tab
+      if (currentTab === 'history') {
+        loadAuditLogs(auditPagination.page, auditFilters);
+      }
     }
   } catch (error) {
     toastError(error.message, 'Delete Failed');
@@ -720,6 +735,241 @@ function init() {
   } else {
     showLogin();
   }
+}
+
+// ============================================
+// TAB SWITCHING
+// ============================================
+
+/**
+ * Switch between tabs
+ */
+function switchTab(tabName) {
+  currentTab = tabName;
+  
+  // Update tab buttons
+  if (roomsTab) roomsTab.classList.toggle('active', tabName === 'rooms');
+  if (historyTab) historyTab.classList.toggle('active', tabName === 'history');
+  
+  // Show/hide tab content
+  if (roomsTabContent) roomsTabContent.style.display = tabName === 'rooms' ? 'block' : 'none';
+  if (historyTabContent) historyTabContent.style.display = tabName === 'history' ? 'block' : 'none';
+  
+  // Load audit logs when switching to history tab
+  if (tabName === 'history' && auditLogs.length === 0) {
+    loadAuditLogs();
+  }
+}
+
+// Tab button event listeners
+if (roomsTab) {
+  roomsTab.addEventListener('click', () => switchTab('rooms'));
+}
+if (historyTab) {
+  historyTab.addEventListener('click', () => switchTab('history'));
+}
+
+// ============================================
+// AUDIT LOGS
+// ============================================
+
+/**
+ * Load audit logs from API
+ */
+async function loadAuditLogs(page = 1, filters = {}) {
+  if (currentTab !== 'history') return;
+  
+  if (auditLoadingIndicator) auditLoadingIndicator.style.display = 'block';
+  if (auditTable) auditTable.style.display = 'none';
+  if (auditNoDataMessage) auditNoDataMessage.style.display = 'none';
+  if (auditPaginationContainer) auditPaginationContainer.style.display = 'none';
+  
+  try {
+    const params = new URLSearchParams({
+      page: page.toString(),
+      limit: auditPagination.limit.toString()
+    });
+    
+    if (filters.action_type || auditFilters.action_type) {
+      params.append('action_type', filters.action_type || auditFilters.action_type);
+    }
+    
+    const data = await apiRequest(`/audit?${params.toString()}`);
+    
+    if (data.success) {
+      auditLogs = data.logs;
+      auditPagination = data.pagination;
+      auditFilters = { ...auditFilters, ...filters };
+      
+      renderAuditTable();
+      renderAuditPagination();
+    }
+  } catch (error) {
+    console.error('Error loading audit logs:', error);
+    toastError('Could not load audit history. Please try again.', 'Loading Failed');
+    if (auditLoadingIndicator) auditLoadingIndicator.style.display = 'none';
+  } finally {
+    if (auditLoadingIndicator) auditLoadingIndicator.style.display = 'none';
+  }
+}
+
+/**
+ * Render audit logs table
+ */
+function renderAuditTable() {
+  if (!auditTable || !auditTableBody) return;
+  
+  if (auditLogs.length === 0) {
+    if (auditTable) auditTable.style.display = 'none';
+    if (auditNoDataMessage) auditNoDataMessage.style.display = 'block';
+    if (auditPaginationContainer) auditPaginationContainer.style.display = 'none';
+    return;
+  }
+  
+  if (auditNoDataMessage) auditNoDataMessage.style.display = 'none';
+  if (auditTable) auditTable.style.display = 'table';
+  
+  auditTableBody.innerHTML = auditLogs.map(log => {
+    const date = new Date(log.created_at);
+    const dateStr = formatDate(log.created_at);
+    const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const actionType = log.action_type.toLowerCase();
+    const roomNo = log.room_no || (log.room_id ? 'Deleted Room' : '-');
+    
+    return `
+      <tr data-log-id="${log.id}">
+        <td>${dateStr}<br><small style="color: var(--muted);">${timeStr}</small></td>
+        <td><span class="action-badge ${actionType}">${log.action_type}</span></td>
+        <td>${escapeHtml(roomNo)}</td>
+        <td>${escapeHtml(log.user_email)}</td>
+        <td>
+          <button class="expand-toggle" onclick="toggleAuditDetails(${log.id})">
+            View Details
+          </button>
+        </td>
+      </tr>
+      <tr class="audit-details-row" id="audit-details-${log.id}" style="display: none;">
+        <td colspan="5" class="audit-details-cell">
+          ${renderAuditDetails(log)}
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/**
+ * Render audit details (before/after comparison)
+ */
+function renderAuditDetails(log) {
+  const actionType = log.action_type;
+  let html = '<div class="audit-details-content">';
+  
+  if (actionType === 'CREATE') {
+    // Only show new state
+    html += `
+      <div class="audit-state-section create-only">
+        <h4>New State</h4>
+        <pre class="audit-json">${escapeHtml(JSON.stringify(log.new_state, null, 2))}</pre>
+      </div>
+    `;
+  } else if (actionType === 'DELETE') {
+    // Only show previous state
+    html += `
+      <div class="audit-state-section delete-only">
+        <h4>Previous State</h4>
+        <pre class="audit-json">${escapeHtml(JSON.stringify(log.previous_state, null, 2))}</pre>
+      </div>
+    `;
+  } else {
+    // Show both states for UPDATE
+    html += `
+      <div class="audit-state-section">
+        <h4>Previous State</h4>
+        <pre class="audit-json">${escapeHtml(JSON.stringify(log.previous_state, null, 2))}</pre>
+      </div>
+      <div class="audit-state-section">
+        <h4>New State</h4>
+        <pre class="audit-json">${escapeHtml(JSON.stringify(log.new_state, null, 2))}</pre>
+      </div>
+    `;
+  }
+  
+  html += '</div>';
+  return html;
+}
+
+/**
+ * Toggle audit details row
+ */
+function toggleAuditDetails(logId) {
+  const detailsRow = document.getElementById(`audit-details-${logId}`);
+  const mainRow = document.querySelector(`tr[data-log-id="${logId}"]`);
+  
+  if (detailsRow.style.display === 'none') {
+    detailsRow.style.display = 'table-row';
+    detailsRow.classList.add('expanded');
+    if (mainRow) mainRow.classList.add('audit-row-expanded');
+  } else {
+    detailsRow.style.display = 'none';
+    detailsRow.classList.remove('expanded');
+    if (mainRow) mainRow.classList.remove('audit-row-expanded');
+  }
+}
+
+/**
+ * Render pagination controls
+ */
+function renderAuditPagination() {
+  if (!auditPaginationContainer || !auditPaginationInfo || !auditPrevBtn || !auditNextBtn) return;
+  
+  if (auditPagination.totalPages <= 1) {
+    auditPaginationContainer.style.display = 'none';
+    return;
+  }
+  
+  auditPaginationContainer.style.display = 'flex';
+  
+  const start = (auditPagination.page - 1) * auditPagination.limit + 1;
+  const end = Math.min(auditPagination.page * auditPagination.limit, auditPagination.total);
+  
+  auditPaginationInfo.textContent = `Showing ${start}-${end} of ${auditPagination.total} entries`;
+  
+  auditPrevBtn.disabled = auditPagination.page === 1;
+  auditNextBtn.disabled = auditPagination.page >= auditPagination.totalPages;
+}
+
+/**
+ * Handle pagination
+ */
+function handleAuditPagination(direction) {
+  if (direction === 'prev' && auditPagination.page > 1) {
+    loadAuditLogs(auditPagination.page - 1);
+  } else if (direction === 'next' && auditPagination.page < auditPagination.totalPages) {
+    loadAuditLogs(auditPagination.page + 1);
+  }
+}
+
+// Pagination button handlers
+if (auditPrevBtn) {
+  auditPrevBtn.addEventListener('click', () => handleAuditPagination('prev'));
+}
+if (auditNextBtn) {
+  auditNextBtn.addEventListener('click', () => handleAuditPagination('next'));
+}
+
+// Filter handler
+if (auditActionFilter) {
+  auditActionFilter.addEventListener('change', (e) => {
+    const actionType = e.target.value || null;
+    loadAuditLogs(1, { action_type: actionType });
+  });
+}
+
+// Refresh button handler
+if (refreshAuditBtn) {
+  refreshAuditBtn.addEventListener('click', () => {
+    loadAuditLogs(auditPagination.page, auditFilters);
+  });
 }
 
 // Start app

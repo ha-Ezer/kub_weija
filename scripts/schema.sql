@@ -75,7 +75,29 @@ CREATE TRIGGER update_users_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
+-- Audit logs table
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id SERIAL PRIMARY KEY,
+    room_id INTEGER,  -- NULL for deleted rooms (room no longer exists)
+    action_type VARCHAR(20) NOT NULL CHECK (action_type IN ('CREATE', 'UPDATE', 'DELETE')),
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    user_email VARCHAR(255) NOT NULL,  -- Denormalized for historical record
+    previous_state JSONB,              -- null for CREATE
+    new_state JSONB,                   -- null for DELETE
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Indexes for performance
+CREATE INDEX IF NOT EXISTS idx_audit_logs_room_id ON audit_logs(room_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON audit_logs(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action_type ON audit_logs(action_type);
+
+-- Index for common query pattern (room history)
+CREATE INDEX IF NOT EXISTS idx_audit_logs_room_created ON audit_logs(room_id, created_at DESC);
+
 -- Comment on tables
 COMMENT ON TABLE users IS 'Admin users with email/password authentication';
 COMMENT ON TABLE rooms IS 'Room rental records imported from Google Sheets';
 COMMENT ON TABLE sessions IS 'User session tokens for authentication';
+COMMENT ON TABLE audit_logs IS 'Audit trail for all room operations (create, update, delete)';

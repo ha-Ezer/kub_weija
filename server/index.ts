@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { config } from 'dotenv';
 import { authRouter } from './routes/auth.js';
 import { roomsRouter } from './routes/rooms.js';
+import { auditRouter } from './routes/audit.js';
 import { authenticateToken } from './middleware/auth.js';
 
 // Load environment variables
@@ -45,6 +46,7 @@ app.use('/api/auth', authRouter);
 
 // Protected routes
 app.use('/api/rooms', authenticateToken, roomsRouter);
+app.use('/api/audit', authenticateToken, auditRouter);
 
 // Error handling middleware
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

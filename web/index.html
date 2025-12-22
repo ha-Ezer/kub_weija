@@ -1173,6 +1173,208 @@
         padding-bottom: calc(12px + env(safe-area-inset-bottom));
       }
     }
+
+    /* Tab Navigation */
+    .tab-navigation {
+      background: rgba(237, 232, 245, 0.72);
+      border-bottom: 1px solid rgba(134, 151, 196, 0.25);
+      display: flex;
+      gap: 0;
+      padding: 0 24px;
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+
+    .tab-btn {
+      padding: 16px 24px;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.2s, border-color 0.2s;
+      position: relative;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .tab-btn.active {
+      color: var(--c-900);
+      border-bottom-color: var(--c-700);
+    }
+
+    .tab-content {
+      display: block;
+    }
+
+    /* Action Badges */
+    .action-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: white;
+    }
+
+    .action-badge.create {
+      background: #4CAF50;
+    }
+
+    .action-badge.update {
+      background: #2196F3;
+    }
+
+    .action-badge.delete {
+      background: #F44336;
+    }
+
+    /* Expandable Rows */
+    .audit-row-expanded {
+      background: rgba(237, 232, 245, 0.4);
+    }
+
+    .audit-details-row {
+      display: none;
+    }
+
+    .audit-details-row.expanded {
+      display: table-row;
+    }
+
+    .audit-details-cell {
+      padding: 20px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    .audit-details-content {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .audit-state-section {
+      background: rgba(255, 255, 255, 0.8);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      border: 1px solid var(--border);
+    }
+
+    .audit-state-section h4 {
+      margin: 0 0 12px 0;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .audit-state-section.create-only h4 {
+      color: #4CAF50;
+    }
+
+    .audit-state-section.delete-only h4 {
+      color: #F44336;
+    }
+
+    .audit-json {
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.05);
+      padding: 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      max-height: 400px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .expand-toggle {
+      background: none;
+      border: none;
+      color: var(--c-700);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background 0.2s;
+    }
+
+    .expand-toggle:hover {
+      background: rgba(112, 145, 230, 0.1);
+    }
+
+    /* Filter Select */
+    .filter-select {
+      padding: 10px 16px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.7);
+      font-size: 14px;
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .filter-select:focus {
+      outline: none;
+      border-color: rgba(112, 145, 230, 0.9);
+      box-shadow: var(--ring);
+    }
+
+    /* Pagination */
+    .pagination-container {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      padding: 24px;
+    }
+
+    .pagination-info {
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .pagination-container .btn {
+      min-width: 100px;
+    }
+
+    .pagination-container .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Responsive - Tabs */
+    @media (max-width: 768px) {
+      .tab-navigation {
+        padding: 0 16px;
+      }
+
+      .tab-btn {
+        padding: 12px 16px;
+        font-size: 14px;
+      }
+
+      .audit-details-content {
+        grid-template-columns: 1fr;
+      }
+
+      .pagination-container {
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .pagination-info {
+        order: -1;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1256,6 +1458,14 @@
       </div>
     </header>
 
+    <!-- Tab Navigation -->
+    <div class="tab-navigation">
+      <button class="tab-btn active" data-tab="rooms" id="roomsTab">Rooms</button>
+      <button class="tab-btn" data-tab="history" id="historyTab">Edit History</button>
+    </div>
+
+    <!-- Rooms Tab Content -->
+    <div class="tab-content" id="roomsTabContent">
     <!-- Stats -->
     <div class="stats-container" id="statsContainer">
       <div class="stat-card">
@@ -1317,6 +1527,58 @@
           <div class="no-data-icon">📋</div>
           <p>No room data available</p>
           <button class="btn" style="margin-top: 16px;" onclick="openAddModal()">Add First Room</button>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- Edit History Tab Content -->
+    <div class="tab-content" id="historyTabContent" style="display: none;">
+      <div class="table-container">
+        <div class="table-header">
+          <h2>Edit History</h2>
+          <div class="table-header-actions">
+            <select class="filter-select" id="auditActionFilter">
+              <option value="">All Actions</option>
+              <option value="CREATE">Create</option>
+              <option value="UPDATE">Update</option>
+              <option value="DELETE">Delete</option>
+            </select>
+            <button class="btn btn-secondary" id="refreshAuditBtn">Refresh</button>
+          </div>
+        </div>
+        
+        <div class="table-wrapper">
+          <div class="loading" id="auditLoadingIndicator" style="display: none;">
+            <div class="loading-spinner"></div>
+            <p>Loading audit history...</p>
+          </div>
+          
+          <table id="auditTable" style="display: none;">
+            <thead>
+              <tr>
+                <th>Date/Time</th>
+                <th>Action</th>
+                <th>Room No.</th>
+                <th>User</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody">
+            </tbody>
+          </table>
+          
+          <div class="no-data" id="auditNoDataMessage" style="display: none;">
+            <div class="no-data-icon">📝</div>
+            <p>No audit history available</p>
+          </div>
+        </div>
+
+        <!-- Pagination -->
+        <div class="pagination-container" id="auditPagination" style="display: none;">
+          <button class="btn btn-secondary" id="auditPrevBtn" disabled>Previous</button>
+          <span class="pagination-info" id="auditPaginationInfo"></span>
+          <button class="btn btn-secondary" id="auditNextBtn" disabled>Next</button>
         </div>
       </div>
     </div>

@@ -20,6 +20,36 @@ const COLOR_THRESHOLDS = {
 };
 
 /**
+ * Log audit entry for room operations
+ * Non-blocking: errors in audit logging don't fail the main operation
+ */
+async function logAudit(
+  actionType: 'CREATE' | 'UPDATE' | 'DELETE',
+  roomId: number | null,
+  userId: number,
+  userEmail: string,
+  previousState: any = null,
+  newState: any = null
+): Promise<void> {
+  try {
+    await pool.query(`
+      INSERT INTO audit_logs (room_id, action_type, user_id, user_email, previous_state, new_state)
+      VALUES ($1, $2, $3, $4, $5, $6)
+    `, [
+      roomId,
+      actionType,
+      userId,
+      userEmail,
+      previousState ? JSON.stringify(previousState) : null,
+      newState ? JSON.stringify(newState) : null
+    ]);
+  } catch (error) {
+    // Log error but don't throw - audit logging failure shouldn't break main operation
+    console.error('Audit logging failed:', error);
+  }
+}
+
+/**
  * Calculate days remaining and status
  */
 function calculateStatus(endDate: Date | null): { daysRemaining: number | null; status: string; color: string } {
@@ -235,6 +265,14 @@ router.post('/', async (req: AuthenticatedRequest, res: Response): Promise<void>
     const room = result.rows[0];
     const { daysRemaining, status, color } = calculateStatus(room.end_date);
 
+    // Log audit entry (non-blocking)
+    if (req.user) {
+      // Store full room object (excluding computed fields which aren't in DB anyway)
+      logAudit('CREATE', room.id, req.user.userId, req.user.email, null, room).catch(() => {
+        // Already handled in logAudit, just prevent unhandled rejection
+      });
+    }
+
     res.status(201).json({
       success: true,
       message: 'Room created successfully',
@@ -264,6 +302,19 @@ router.put('/:id', async (req: AuthenticatedRequest, res: Response): Promise<voi
       tel_number, ecg_meter_no, email,
       link_to_tenant_info, notes
     } = req.body;
+
+    // Fetch old state before update for audit logging
+    const oldRoomResult = await pool.query(
+      'SELECT * FROM rooms WHERE id = $1',
+      [id]
+    );
+
+    if (oldRoomResult.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Room not found' });
+      return;
+    }
+
+    const oldRoom = oldRoomResult.rows[0];
 
     const result = await pool.query(`
       UPDATE rooms SET
@@ -296,6 +347,13 @@ router.put('/:id', async (req: AuthenticatedRequest, res: Response): Promise<voi
     const room = result.rows[0];
     const { daysRemaining, status, color } = calculateStatus(room.end_date);
 
+    // Log audit entry (non-blocking)
+    if (req.user) {
+      logAudit('UPDATE', room.id, req.user.userId, req.user.email, oldRoom, room).catch(() => {
+        // Already handled in logAudit, just prevent unhandled rejection
+      });
+    }
+
     res.json({
       success: true,
       message: 'Room updated successfully',
@@ -320,6 +378,19 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response): Promise<
   try {
     const { id } = req.params;
 
+    // Fetch old state before delete for audit logging
+    const oldRoomResult = await pool.query(
+      'SELECT * FROM rooms WHERE id = $1',
+      [id]
+    );
+
+    if (oldRoomResult.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Room not found' });
+      return;
+    }
+
+    const oldRoom = oldRoomResult.rows[0];
+
     const result = await pool.query(
       'DELETE FROM rooms WHERE id = $1 RETURNING id',
       [id]
@@ -328,6 +399,13 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response): Promise<
     if (result.rows.length === 0) {
       res.status(404).json({ success: false, message: 'Room not found' });
       return;
+    }
+
+    // Log audit entry (non-blocking)
+    if (req.user) {
+      logAudit('DELETE', parseInt(id), req.user.userId, req.user.email, oldRoom, null).catch(() => {
+        // Already handled in logAudit, just prevent unhandled rejection
+      });
     }
 
     res.json({
