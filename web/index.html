@@ -311,6 +311,22 @@
     .stat-card.attention .value { color: #FFC107; }
     .stat-card.warning .value { color: #FF9800; }
     .stat-card.critical .value { color: #F44336; }
+    .stat-card.balance .value { color: #3D52A0; }
+
+    .stat-card {
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    .stat-card.active {
+      border: 2px solid var(--c-700);
+      box-shadow: 0 4px 16px rgba(112, 145, 230, 0.3);
+    }
 
     /* Table Container */
     .table-container {
@@ -1468,25 +1484,29 @@
     <div class="tab-content" id="roomsTabContent">
     <!-- Stats -->
     <div class="stats-container" id="statsContainer">
-      <div class="stat-card">
+      <div class="stat-card" data-filter="all" id="statCardTotal">
         <h3>Total Rooms</h3>
         <div class="value" id="statTotal">-</div>
       </div>
-      <div class="stat-card safe">
+      <div class="stat-card safe" data-filter="safe" id="statCardSafe">
         <h3>Safe (>3 months)</h3>
         <div class="value" id="statSafe">-</div>
       </div>
-      <div class="stat-card attention">
+      <div class="stat-card attention" data-filter="attention" id="statCardAttention">
         <h3>Attention (3 months)</h3>
         <div class="value" id="statAttention">-</div>
       </div>
-      <div class="stat-card warning">
+      <div class="stat-card warning" data-filter="warning" id="statCardWarning">
         <h3>Warning (2 months)</h3>
         <div class="value" id="statWarning">-</div>
       </div>
-      <div class="stat-card critical">
+      <div class="stat-card critical" data-filter="critical" id="statCardCritical">
         <h3>Critical (≤1 month)</h3>
         <div class="value" id="statCritical">-</div>
+      </div>
+      <div class="stat-card balance" data-filter="balance" id="statCardBalance">
+        <h3>Total Balance Due</h3>
+        <div class="value" id="statBalance">-</div>
       </div>
     </div>
 
@@ -1633,8 +1653,8 @@
           
           <div class="form-row">
             <div class="form-group">
-              <label for="rentBalance">Rent Balance (GHC)</label>
-              <input type="number" id="rentBalance" step="0.01" placeholder="0.00">
+              <label for="rentBalance">Rent Balance (GHC) <small style="color: var(--muted); font-weight: normal;">(Auto-calculated)</small></label>
+              <input type="number" id="rentBalance" step="0.01" placeholder="0.00" readonly style="background-color: rgba(237, 232, 245, 0.5); cursor: not-allowed;">
             </div>
             <div class="form-group">
               <label for="telNumber">Phone Number</label>

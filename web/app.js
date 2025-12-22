@@ -28,6 +28,7 @@ let currentTab = 'rooms';
 let auditLogs = [];
 let auditPagination = { page: 1, limit: 50, total: 0, totalPages: 0 };
 let auditFilters = { action_type: null };
+let currentFilter = 'all';
 
 // DOM Elements
 const loginPage = document.getElementById('loginPage');
@@ -361,6 +362,13 @@ async function loadData() {
     
     if (roomsData.success) {
       allRooms = sortRoomsByNumber(roomsData.rooms);
+      // Reset filter to 'all' when data is reloaded
+      currentFilter = 'all';
+      document.querySelectorAll('.stat-card').forEach(card => {
+        card.classList.remove('active');
+      });
+      const totalCard = document.getElementById('statCardTotal');
+      if (totalCard) totalCard.classList.add('active');
       renderRooms(allRooms);
     }
   } catch (error) {
@@ -371,6 +379,9 @@ async function loadData() {
   }
 }
 
+// State for room filtering
+let currentFilter = 'all';
+
 /**
  * Update stats display
  */
@@ -380,22 +391,65 @@ function updateStats(stats) {
   document.getElementById('statAttention').textContent = stats.attention;
   document.getElementById('statWarning').textContent = stats.warning;
   document.getElementById('statCritical').textContent = stats.critical;
+  
+  // Format balance with currency
+  const balance = parseFloat(stats.totalBalance || 0);
+  document.getElementById('statBalance').textContent = formatCurrency(balance);
+}
+
+/**
+ * Filter rooms by status
+ */
+function filterRoomsByStatus(rooms, filter) {
+  if (filter === 'all') {
+    return rooms;
+  }
+  
+  if (filter === 'balance') {
+    // Filter rooms with balance > 0
+    return rooms.filter(room => {
+      const balance = parseFloat(room.rent_balance) || 0;
+      return balance > 0;
+    });
+  }
+  
+  // Filter by status
+  return rooms.filter(room => {
+    const status = (room.status || '').toLowerCase();
+    return status === filter.toLowerCase();
+  });
 }
 
 /**
  * Render rooms table
  */
 function renderRooms(rooms) {
-  if (rooms.length === 0) {
+  // Apply current filter
+  const filteredRooms = filterRoomsByStatus(rooms, currentFilter);
+  
+  if (filteredRooms.length === 0) {
     roomsTable.style.display = 'none';
     noDataMessage.style.display = 'block';
+    if (currentFilter !== 'all') {
+      noDataMessage.innerHTML = `
+        <div class="no-data-icon">📋</div>
+        <p>No rooms found for this filter</p>
+        <button class="btn" style="margin-top: 16px;" onclick="clearFilter()">Show All Rooms</button>
+      `;
+    } else {
+      noDataMessage.innerHTML = `
+        <div class="no-data-icon">📋</div>
+        <p>No room data available</p>
+        <button class="btn" style="margin-top: 16px;" onclick="openAddModal()">Add First Room</button>
+      `;
+    }
     return;
   }
   
   noDataMessage.style.display = 'none';
   roomsTable.style.display = 'table';
   
-  roomsTableBody.innerHTML = rooms.map(room => {
+  roomsTableBody.innerHTML = filteredRooms.map(room => {
     const statusClass = getStatusClass(room.status);
     const endDate = room.end_date ? formatDate(room.end_date) : '-';
     const daysRemaining = room.daysRemaining !== null ? room.daysRemaining : '-';
@@ -520,6 +574,64 @@ function showLoading(show) {
 }
 
 /**
+ * Handle stat card click for filtering
+ */
+function handleStatCardClick(filter) {
+  // Update active state
+  document.querySelectorAll('.stat-card').forEach(card => {
+    card.classList.remove('active');
+  });
+  
+  const cardId = filter === 'all' ? 'statCardTotal' : 
+                 filter === 'safe' ? 'statCardSafe' :
+                 filter === 'attention' ? 'statCardAttention' :
+                 filter === 'warning' ? 'statCardWarning' :
+                 filter === 'critical' ? 'statCardCritical' :
+                 'statCardBalance';
+  
+  const card = document.getElementById(cardId);
+  if (card) {
+    card.classList.add('active');
+  }
+  
+  // Update current filter and re-render
+  currentFilter = filter;
+  renderRooms(allRooms);
+  
+  // Clear search box when filtering
+  if (searchBox) {
+    searchBox.value = '';
+  }
+}
+
+/**
+ * Clear filter and show all rooms
+ */
+function clearFilter() {
+  handleStatCardClick('all');
+}
+
+// Set up stat card click handlers
+document.addEventListener('DOMContentLoaded', () => {
+  const statCards = document.querySelectorAll('.stat-card[data-filter]');
+  statCards.forEach(card => {
+    card.addEventListener('click', () => {
+      const filter = card.getAttribute('data-filter');
+      handleStatCardClick(filter);
+    });
+  });
+});
+
+// Also set up if DOM is already loaded
+const statCards = document.querySelectorAll('.stat-card[data-filter]');
+statCards.forEach(card => {
+  card.addEventListener('click', () => {
+    const filter = card.getAttribute('data-filter');
+    handleStatCardClick(filter);
+  });
+});
+
+/**
  * Search functionality
  */
 searchBox.addEventListener('input', (e) => {
@@ -552,6 +664,8 @@ function openAddModal() {
   document.getElementById('saveRoomBtn').textContent = 'Add Room';
   document.getElementById('roomId').value = '';
   roomForm.reset();
+  // Reset rent balance calculation
+  calculateRentBalance();
   roomModal.classList.add('active');
 }
 
@@ -576,7 +690,8 @@ async function openEditModal(roomId) {
   document.getElementById('endDate').value = formatDateForInput(room.end_date);
   document.getElementById('totalDue').value = room.total_due || '';
   document.getElementById('totalPaid').value = room.total_paid || '';
-  document.getElementById('rentBalance').value = room.rent_balance || '';
+  // Calculate rent balance when opening edit modal
+  calculateRentBalance();
   document.getElementById('telNumber').value = room.tel_number || '';
   document.getElementById('ecgMeterNo').value = room.ecg_meter_no || '';
   document.getElementById('tenantEmail').value = room.email || '';
@@ -584,6 +699,23 @@ async function openEditModal(roomId) {
   document.getElementById('notes').value = room.notes || '';
   
   roomModal.classList.add('active');
+}
+
+/**
+ * Calculate and update rent balance automatically
+ */
+function calculateRentBalance() {
+  const totalDueInput = document.getElementById('totalDue');
+  const totalPaidInput = document.getElementById('totalPaid');
+  const rentBalanceInput = document.getElementById('rentBalance');
+  
+  if (!totalDueInput || !totalPaidInput || !rentBalanceInput) return;
+  
+  const totalDue = parseFloat(totalDueInput.value) || 0;
+  const totalPaid = parseFloat(totalPaidInput.value) || 0;
+  const rentBalance = totalDue - totalPaid;
+  
+  rentBalanceInput.value = rentBalance.toFixed(2);
 }
 
 /**
@@ -608,14 +740,21 @@ roomForm.addEventListener('submit', async (e) => {
   const modalError = document.getElementById('modalError');
   const modalSuccess = document.getElementById('modalSuccess');
   
+  // Calculate rent balance before submitting
+  calculateRentBalance();
+  
+  const totalDue = parseFloat(document.getElementById('totalDue').value) || 0;
+  const totalPaid = parseFloat(document.getElementById('totalPaid').value) || 0;
+  const rentBalance = totalDue - totalPaid;
+  
   const roomData = {
     room_no: document.getElementById('roomNo').value,
     tenant_name: document.getElementById('tenantName').value || null,
     start_date: document.getElementById('startDate').value || null,
     end_date: document.getElementById('endDate').value || null,
-    total_due: parseFloat(document.getElementById('totalDue').value) || 0,
-    total_paid: parseFloat(document.getElementById('totalPaid').value) || 0,
-    rent_balance: parseFloat(document.getElementById('rentBalance').value) || 0,
+    total_due: totalDue,
+    total_paid: totalPaid,
+    rent_balance: rentBalance,
     tel_number: document.getElementById('telNumber').value || null,
     ecg_meter_no: document.getElementById('ecgMeterNo').value || null,
     email: document.getElementById('tenantEmail').value || null,
@@ -727,6 +866,29 @@ document.addEventListener('keydown', (e) => {
     closeDeleteModal();
   }
 });
+
+// Auto-calculate rent balance when totalDue or totalPaid changes
+function setupRentBalanceCalculation() {
+  const totalDueInput = document.getElementById('totalDue');
+  const totalPaidInput = document.getElementById('totalPaid');
+  
+  if (totalDueInput) {
+    totalDueInput.addEventListener('input', calculateRentBalance);
+    totalDueInput.addEventListener('change', calculateRentBalance);
+  }
+  
+  if (totalPaidInput) {
+    totalPaidInput.addEventListener('input', calculateRentBalance);
+    totalPaidInput.addEventListener('change', calculateRentBalance);
+  }
+}
+
+// Set up listeners when DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupRentBalanceCalculation);
+} else {
+  setupRentBalanceCalculation();
+}
 
 /**
  * Initialize app
