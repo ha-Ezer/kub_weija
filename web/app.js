@@ -47,6 +47,20 @@ const noDataMessage = document.getElementById('noDataMessage');
 const roomModal = document.getElementById('roomModal');
 const roomForm = document.getElementById('roomForm');
 const deleteModal = document.getElementById('deleteModal');
+const roomsTab = document.getElementById('roomsTab');
+const historyTab = document.getElementById('historyTab');
+const roomsTabContent = document.getElementById('roomsTabContent');
+const historyTabContent = document.getElementById('historyTabContent');
+const auditTable = document.getElementById('auditTable');
+const auditTableBody = document.getElementById('auditTableBody');
+const auditLoadingIndicator = document.getElementById('auditLoadingIndicator');
+const auditNoDataMessage = document.getElementById('auditNoDataMessage');
+const auditPaginationContainer = document.getElementById('auditPagination');
+const auditPrevBtn = document.getElementById('auditPrevBtn');
+const auditNextBtn = document.getElementById('auditNextBtn');
+const auditPaginationInfo = document.getElementById('auditPaginationInfo');
+const auditActionFilter = document.getElementById('auditActionFilter');
+const refreshAuditBtn = document.getElementById('refreshAuditBtn');
 
 // Navigation toggles
 document.getElementById('showRegister').addEventListener('click', (e) => {
@@ -755,8 +769,8 @@ function switchTab(tabName) {
   if (roomsTabContent) roomsTabContent.style.display = tabName === 'rooms' ? 'block' : 'none';
   if (historyTabContent) historyTabContent.style.display = tabName === 'history' ? 'block' : 'none';
   
-  // Load audit logs when switching to history tab
-  if (tabName === 'history' && auditLogs.length === 0) {
+  // Load audit logs when switching to history tab (always reload to get latest)
+  if (tabName === 'history') {
     loadAuditLogs();
   }
 }
@@ -777,9 +791,21 @@ if (historyTab) {
  * Load audit logs from API
  */
 async function loadAuditLogs(page = 1, filters = {}) {
-  if (currentTab !== 'history') return;
+  // Don't load if not on history tab
+  if (currentTab !== 'history') {
+    console.log('Not loading audit logs - not on history tab', { currentTab });
+    return;
+  }
   
-  if (auditLoadingIndicator) auditLoadingIndicator.style.display = 'block';
+  console.log('Loading audit logs...', { page, filters, currentTab });
+  
+  // Show loading indicator
+  if (auditLoadingIndicator) {
+    auditLoadingIndicator.style.display = 'block';
+  } else {
+    console.warn('auditLoadingIndicator element not found');
+  }
+  
   if (auditTable) auditTable.style.display = 'none';
   if (auditNoDataMessage) auditNoDataMessage.style.display = 'none';
   if (auditPaginationContainer) auditPaginationContainer.style.display = 'none';
@@ -794,7 +820,10 @@ async function loadAuditLogs(page = 1, filters = {}) {
       params.append('action_type', filters.action_type || auditFilters.action_type);
     }
     
-    const data = await apiRequest(`/audit?${params.toString()}`);
+    const endpoint = `/audit?${params.toString()}`;
+    console.log('Making API request to:', endpoint);
+    const data = await apiRequest(endpoint);
+    console.log('API response received:', data);
     
     if (data.success) {
       auditLogs = data.logs;
