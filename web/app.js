@@ -1048,7 +1048,7 @@ function renderViewRoomDetails(room, isEditing) {
   
   // Set up buttons (for both edit and view modes)
   if (deleteFromViewBtn) {
-    deleteFromViewBtn.style.display = 'block';
+    deleteFromViewBtn.style.display = 'inline-block';
     deleteFromViewBtn.onclick = () => {
       closeViewRoomModal();
       openDeleteModal(room.id, room.room_no || '');
