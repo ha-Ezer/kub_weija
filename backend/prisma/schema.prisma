@@ -133,6 +133,8 @@ model User {
   avatarUrl     String?
   isVerified    Boolean   @default(false)
   isSuperAdmin  Boolean   @default(false)
+  /// Agent UI: saved vacancy searches and similar (JSON).
+  preferences   Json      @default("{}")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?

@@ -16,6 +16,9 @@ import { NotificationsModule } from './notifications';
 import { AnnouncementsModule } from './announcements';
 import { VacanciesModule } from './vacancies';
 import { BidsModule } from './bids';
+import { PublicModule } from './public';
+import { AgentModule } from './agent';
+import { JobsModule } from './jobs';
 import { AppController } from './app.controller';
 
 @Module({
@@ -39,6 +42,9 @@ import { AppController } from './app.controller';
     AnnouncementsModule,
     VacanciesModule,
     BidsModule,
+    PublicModule,
+    AgentModule,
+    JobsModule,
   ],
   controllers: [AppController],
   providers: [
