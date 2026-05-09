@@ -9,21 +9,15 @@ import {
   fetchTicketsGrouped,
   fetchMyTickets,
   patchTicketStatus,
+  KANBAN_COLUMNS,
   type TicketKanbanRow,
   type TicketStatus,
 } from '../services/tickets';
 import { resolveAppRole } from '../lib/nav';
 import { Card } from '../components/ui/Card';
+import { TicketDetailModal } from '../components/TicketDetailModal';
 import { formatDisplayDate } from '../lib/format';
 import type { OrganizationSummary, PropertySummary } from '../types';
-
-const COLUMNS: { key: TicketStatus; label: string }[] = [
-  { key: 'NEW', label: 'New' },
-  { key: 'IN_PROGRESS', label: 'In progress' },
-  { key: 'BLOCKED', label: 'Blocked' },
-  { key: 'IN_REVIEW', label: 'In review' },
-  { key: 'DONE', label: 'Done' },
-];
 
 function priorityClass(p: string) {
   if (p === 'URGENT') return 'text-rose-300 bg-rose-500/15 ring-rose-500/25';
@@ -37,52 +31,69 @@ function KanbanCard({
   canMove,
   onStatusChange,
   busy,
+  onOpen,
 }: {
   ticket: TicketKanbanRow;
   canMove: boolean;
   onStatusChange: (id: string, status: TicketStatus) => void;
   busy: boolean;
+  onOpen: (id: string) => void;
 }) {
   const tenant = ticket.tenancy?.tenant?.fullName;
 
   return (
-    <Card className="border-slate-800/90 p-3 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium leading-snug text-white">{ticket.title}</p>
-        <span
-          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ring-1 ${priorityClass(ticket.priority)}`}
-        >
-          {ticket.priority}
-        </span>
-      </div>
-      <p className="mt-2 text-[11px] text-slate-500">
-        Room {ticket.room.roomNumber}
-        {tenant ? ` · ${tenant}` : ''}
-      </p>
-      <p className="mt-1 text-[10px] text-slate-600">{formatDisplayDate(ticket.createdAt)}</p>
-      {ticket._count.comments > 0 ? (
-        <p className="mt-1 text-[10px] text-cyan-500/80">{ticket._count.comments} comment(s)</p>
-      ) : null}
-      {canMove ? (
-        <select
-          className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none ring-cyan-500/20 focus:ring-2"
-          value={ticket.status}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => onStatusChange(ticket.id, e.target.value as TicketStatus)}
-          disabled={busy}
-        >
-          {COLUMNS.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-      ) : null}
-    </Card>
+    <div
+      role="button"
+      tabIndex={0}
+      className="cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50"
+      onClick={() => onOpen(ticket.id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(ticket.id);
+        }
+      }}
+    >
+      <Card className="border-slate-800/90 p-3 shadow-sm">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-sm font-medium leading-snug text-white">{ticket.title}</p>
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ring-1 ${priorityClass(ticket.priority)}`}
+          >
+            {ticket.priority}
+          </span>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">
+          Room {ticket.room.roomNumber}
+          {tenant ? ` · ${tenant}` : ''}
+        </p>
+        <p className="mt-1 text-[10px] text-slate-600">{formatDisplayDate(ticket.createdAt)}</p>
+        {ticket._count.comments > 0 ? (
+          <p className="mt-1 text-[10px] text-cyan-500/80">{ticket._count.comments} comment(s)</p>
+        ) : null}
+        {canMove ? (
+          <select
+            className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none ring-cyan-500/20 focus:ring-2"
+            value={ticket.status}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+            onChange={(e) => onStatusChange(ticket.id, e.target.value as TicketStatus)}
+            disabled={busy}
+          >
+            {KANBAN_COLUMNS.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </Card>
+    </div>
   );
 }
 
-function TenantTicketsView() {
+function TenantTicketsView({ onOpenTicket }: { onOpenTicket: (id: string) => void }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['tickets-my'],
     queryFn: fetchMyTickets,
@@ -108,37 +119,52 @@ function TenantTicketsView() {
     <ul className="space-y-3">
       {data.map((t) => (
         <li key={t.id}>
-          <Card className="border-slate-800/80 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-medium text-white">{t.title}</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {t.room.property.name} · Room {t.room.roomNumber}
-                </p>
-                <p className="mt-1 text-[11px] text-slate-600">Opened {formatDisplayDate(t.createdAt)}</p>
+          <div
+            role="button"
+            tabIndex={0}
+            className="cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50"
+            onClick={() => onOpenTicket(t.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onOpenTicket(t.id);
+              }
+            }}
+          >
+            <Card className="border-slate-800/80 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium text-white">{t.title}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t.room.property.name} · Room {t.room.roomNumber}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-600">Opened {formatDisplayDate(t.createdAt)}</p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300 ring-1 ring-slate-600/40">
+                    {t.status.replace(/_/g, ' ')}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ring-1 ${priorityClass(t.priority)}`}
+                  >
+                    {t.priority}
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-col items-end gap-1">
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300 ring-1 ring-slate-600/40">
-                  {t.status.replace(/_/g, ' ')}
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ring-1 ${priorityClass(t.priority)}`}
-                >
-                  {t.priority}
-                </span>
-              </div>
-            </div>
-            {t._count.comments > 0 ? (
-              <p className="mt-3 text-xs text-slate-500">{t._count.comments} comment(s)</p>
-            ) : null}
-          </Card>
+              {t._count.comments > 0 ? (
+                <p className="mt-3 text-xs text-slate-500">{t._count.comments} comment(s) — click to open</p>
+              ) : (
+                <p className="mt-3 text-xs text-slate-600">Click for details</p>
+              )}
+            </Card>
+          </div>
         </li>
       ))}
     </ul>
   );
 }
 
-function ManagerKanban() {
+function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void }) {
   const [searchParams] = useSearchParams();
   const queryPropertyId = searchParams.get('property');
   const toast = useToast();
@@ -194,7 +220,7 @@ function ManagerKanban() {
 
   const totalOpen = useMemo(() => {
     if (!grouped) return 0;
-    return COLUMNS.reduce((acc, c) => acc + (grouped[c.key]?.length ?? 0), 0);
+    return KANBAN_COLUMNS.reduce((acc, c) => acc + (grouped[c.key]?.length ?? 0), 0);
   }, [grouped]);
 
   async function onStatusChange(id: string, status: TicketStatus) {
@@ -203,6 +229,7 @@ function ManagerKanban() {
     try {
       await patchTicketStatus(id, status);
       await qc.invalidateQueries({ queryKey: ['tickets-grouped', selectedPropertyId] });
+      await qc.invalidateQueries({ queryKey: ['ticket', id] });
       toast.push('Status updated', 'success');
     } catch (e) {
       toast.push(e instanceof Error ? e.message : 'Update failed', 'error');
@@ -258,10 +285,11 @@ function ManagerKanban() {
       ) : (
         <>
           <p className="text-xs text-slate-500">
-            {totalOpen} ticket{totalOpen === 1 ? '' : 's'} · drag-and-drop can follow; use the status control on each card for now.
+            {totalOpen} ticket{totalOpen === 1 ? '' : 's'} · Click a card for details and comments. Use the status control
+            to move work across columns.
           </p>
           <div className="flex gap-4 overflow-x-auto pb-2 pt-1">
-            {COLUMNS.map((col) => (
+            {KANBAN_COLUMNS.map((col) => (
               <div key={col.key} className="w-72 shrink-0">
                 <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500">
                   <span>{col.label}</span>
@@ -277,6 +305,7 @@ function ManagerKanban() {
                       canMove
                       onStatusChange={onStatusChange}
                       busy={movingId === ticket.id}
+                      onOpen={onOpenTicket}
                     />
                   ))}
                 </div>
@@ -293,6 +322,7 @@ export function TicketsPage() {
   const { user } = useAuth();
   const role = resolveAppRole(user);
   const isTenant = role === 'TENANT';
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   return (
     <div className="space-y-6">
@@ -300,12 +330,14 @@ export function TicketsPage() {
         <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Tickets</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
           {isTenant
-            ? 'Maintenance requests for rooms you lease.'
-            : 'Kanban view by property — move work across New → Done.'}
+            ? 'Maintenance requests for rooms you lease — open a ticket to follow the thread.'
+            : 'Kanban by property — open a card for the full thread and comments.'}
         </p>
       </div>
 
-      {isTenant ? <TenantTicketsView /> : <ManagerKanban />}
+      {isTenant ? <TenantTicketsView onOpenTicket={setDetailId} /> : <ManagerKanban onOpenTicket={setDetailId} />}
+
+      <TicketDetailModal ticketId={detailId} onClose={() => setDetailId(null)} />
     </div>
   );
 }

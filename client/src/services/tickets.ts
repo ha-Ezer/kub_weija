@@ -18,6 +18,54 @@ export type TicketKanbanRow = {
   _count: { comments: number };
 };
 
+export const KANBAN_COLUMNS: { key: TicketStatus; label: string }[] = [
+  { key: 'NEW', label: 'New' },
+  { key: 'IN_PROGRESS', label: 'In progress' },
+  { key: 'BLOCKED', label: 'Blocked' },
+  { key: 'IN_REVIEW', label: 'In review' },
+  { key: 'DONE', label: 'Done' },
+];
+
+export type TicketComment = {
+  id: string;
+  ticketId: string;
+  body: string;
+  createdAt: string;
+  attachments: string[];
+  author: { id: string; fullName: string | null; avatarUrl: string | null };
+};
+
+export type TicketDetail = {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TicketStatus;
+  priority: TicketPriority;
+  roomId: string;
+  createdAt: string;
+  attachments: string[];
+  room: {
+    id: string;
+    roomNumber: string;
+    propertyId: string;
+    property: { id: string; name: string; organizationId: string };
+  };
+  tenancy: { id: string; tenant: { id: string; fullName: string | null; email: string } } | null;
+  createdBy: { id: string; fullName: string | null; email: string };
+  comments: TicketComment[];
+};
+
+export async function fetchTicket(ticketId: string): Promise<TicketDetail> {
+  return apiJson<TicketDetail>(`/tickets/${ticketId}`);
+}
+
+export async function postTicketComment(ticketId: string, body: string): Promise<TicketComment> {
+  return apiJson<TicketComment>(`/tickets/${ticketId}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+}
+
 export type GroupedTickets = Record<TicketStatus, TicketKanbanRow[]>;
 
 export async function fetchTicketsGrouped(propertyId: string): Promise<GroupedTickets> {
