@@ -27,6 +27,21 @@ export async function register(
   });
 }
 
+export async function registerWithInvite(
+  inviteToken: string,
+  body: { email: string; password: string; fullName?: string; phone?: string }
+): Promise<LoginResponse> {
+  return apiJson<LoginResponse>(`/auth/register/invite/${encodeURIComponent(inviteToken)}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      email: body.email,
+      password: body.password,
+      ...(body.fullName?.trim() ? { fullName: body.fullName.trim() } : {}),
+      ...(body.phone?.trim() ? { phone: body.phone.trim() } : {}),
+    }),
+  });
+}
+
 /** Current user profile (Nest returns the user object directly). */
 export async function fetchMe(): Promise<User> {
   return apiJson<User>('/auth/me');

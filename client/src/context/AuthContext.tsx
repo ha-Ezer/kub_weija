@@ -7,7 +7,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { fetchMe, login as apiLogin, register as apiRegister } from '../services/auth';
+import {
+  fetchMe,
+  login as apiLogin,
+  register as apiRegister,
+  registerWithInvite as apiRegisterWithInvite,
+} from '../services/auth';
 import { ApiError } from '../lib/api';
 import { clearSession, getStoredUserJson, getToken, setAccessTokens, setSession } from '../lib/session';
 import type { User } from '../types';
@@ -17,6 +22,13 @@ type AuthCtx = {
   ready: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName?: string) => Promise<void>;
+  registerFromInvite: (
+    inviteToken: string,
+    email: string,
+    password: string,
+    fullName?: string,
+    phone?: string
+  ) => Promise<void>;
   completeOAuth: (accessToken: string, refreshToken: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -82,6 +94,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }, []);
 
+  const doRegisterFromInvite = useCallback(
+    async (inviteToken: string, email: string, password: string, fullName?: string, phone?: string) => {
+      const res = await apiRegisterWithInvite(inviteToken, { email, password, fullName, phone });
+      setSession(res.accessToken, res.refreshToken, JSON.stringify(res.user));
+      setUser(res.user);
+    },
+    []
+  );
+
   const completeOAuth = useCallback(async (accessToken: string, refreshToken: string) => {
     setAccessTokens(accessToken, refreshToken);
     const me = await fetchMe();
@@ -95,11 +116,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       login: doLogin,
       register: doRegister,
+      registerFromInvite: doRegisterFromInvite,
       completeOAuth,
       logout,
       refreshUser,
     }),
-    [user, ready, doLogin, doRegister, completeOAuth, logout, refreshUser]
+    [user, ready, doLogin, doRegister, doRegisterFromInvite, completeOAuth, logout, refreshUser]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
