@@ -37,7 +37,7 @@ export function LoginPage() {
 
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-400/90">KUB Weija</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-400/90">Tenancy 360</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-white">Sign in</h1>
           <p className="mt-2 text-sm text-slate-500">Tenancy operations console</p>
         </div>
