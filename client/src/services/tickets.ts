@@ -66,6 +66,20 @@ export async function postTicketComment(ticketId: string, body: string): Promise
   });
 }
 
+export async function deleteTicketComment(ticketId: string, commentId: string): Promise<void> {
+  await apiJson(`/tickets/${ticketId}/comments/${commentId}`, { method: 'DELETE' });
+}
+
+export async function updateTicket(
+  ticketId: string,
+  patch: { title?: string; description?: string }
+): Promise<void> {
+  await apiJson(`/tickets/${ticketId}`, {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  });
+}
+
 export type GroupedTickets = Record<TicketStatus, TicketKanbanRow[]>;
 
 export async function fetchTicketsGrouped(propertyId: string): Promise<GroupedTickets> {
