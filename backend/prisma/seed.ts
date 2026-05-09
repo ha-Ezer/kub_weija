@@ -60,6 +60,37 @@ async function main() {
   });
   console.log('Created property owner:', propertyOwner.email);
 
+  const localTestPassword = await bcrypt.hash('12345678', 12);
+  const localTestUser = await prisma.user.upsert({
+    where: { email: 'test@grr.la' },
+    update: {
+      passwordHash: localTestPassword,
+      fullName: 'Local Tester',
+      isVerified: true,
+    },
+    create: {
+      email: 'test@grr.la',
+      passwordHash: localTestPassword,
+      fullName: 'Local Tester',
+      isVerified: true,
+    },
+  });
+  await prisma.organizationMember.upsert({
+    where: {
+      organizationId_userId: {
+        organizationId: demoOrg.id,
+        userId: localTestUser.id,
+      },
+    },
+    update: {},
+    create: {
+      organizationId: demoOrg.id,
+      userId: localTestUser.id,
+      role: Role.PROPERTY_OWNER,
+    },
+  });
+  console.log('Local test user:', localTestUser.email);
+
   const demoProperty = await prisma.property.upsert({
     where: {
       id: '00000000-0000-0000-0000-000000000001',
@@ -200,6 +231,7 @@ async function main() {
   console.log('  Owner:       owner@demo.com / owner123456');
   console.log('  Tenant:      tenant@demo.com / tenant123456');
   console.log('  Agent:       agent@demo.com / agent123456');
+  console.log('  Local UI:    test@grr.la / 12345678');
 }
 
 main()
