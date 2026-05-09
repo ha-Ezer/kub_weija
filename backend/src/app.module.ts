@@ -5,6 +5,7 @@ import { PrismaModule } from './prisma';
 import { AuthModule, JwtAuthGuard } from './auth';
 import { UsersModule } from './users';
 import { OrganizationsModule } from './organizations';
+import { InvitesModule } from './invites';
 import { AppController } from './app.controller';
 
 @Module({
@@ -17,6 +18,7 @@ import { AppController } from './app.controller';
     AuthModule,
     UsersModule,
     OrganizationsModule,
+    InvitesModule,
   ],
   controllers: [AppController],
   providers: [

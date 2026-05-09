@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Body,
+  Param,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -23,6 +24,12 @@ export class AuthController {
   @Post('register')
   async register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
+  }
+
+  @Public()
+  @Post('register/invite/:token')
+  async registerWithInvite(@Param('token') token: string, @Body() dto: RegisterDto) {
+    return this.authService.registerWithInvite(dto, token);
   }
 
   @Public()

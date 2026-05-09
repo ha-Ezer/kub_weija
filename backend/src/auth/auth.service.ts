@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma';
+import { InvitesService } from '../invites/invites.service';
 import { RegisterDto, LoginDto, ChangePasswordDto } from './dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 
@@ -27,7 +28,18 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
+    private invitesService: InvitesService,
   ) {}
+
+  async registerWithInvite(dto: RegisterDto, inviteToken: string) {
+    const invite = await this.invitesService.findByToken(inviteToken);
+    if (invite.email.toLowerCase() !== dto.email.toLowerCase()) {
+      throw new BadRequestException('Email does not match invitation');
+    }
+    const result = await this.register(dto);
+    await this.invitesService.accept(inviteToken, result.user.id);
+    return result;
+  }
 
   async register(dto: RegisterDto) {
     const existingUser = await this.prisma.user.findUnique({
