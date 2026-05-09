@@ -11,7 +11,7 @@ import {
   Prisma,
   TenancyStatus,
 } from '@prisma/client';
-import { CreateTicketDto, UpdateTicketDto, TicketQueryDto } from './dto';
+import { CreateTicketDto, UpdateTicketDto, TicketQueryDto, CreateCommentDto } from './dto';
 
 type RoomForTicketAccess = {
   id: string;
@@ -361,6 +361,113 @@ export class TicketsService {
     });
 
     return tickets;
+  }
+
+  async addComment(ticketId: string, dto: CreateCommentDto, userId: string) {
+    const { room } = await this.getTicketWithRoomOrThrow(ticketId);
+    await this.verifyTicketRoomAccess(room, userId, 'view');
+
+    return this.prisma.ticketComment.create({
+      data: {
+        ticketId,
+        authorId: userId,
+        body: dto.body,
+        attachments: dto.attachments ?? [],
+      },
+      include: {
+        author: { select: { id: true, fullName: true, avatarUrl: true } },
+      },
+    });
+  }
+
+  async getComments(ticketId: string, userId: string) {
+    const { room } = await this.getTicketWithRoomOrThrow(ticketId);
+    await this.verifyTicketRoomAccess(room, userId, 'view');
+
+    return this.prisma.ticketComment.findMany({
+      where: { ticketId },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        author: { select: { id: true, fullName: true, avatarUrl: true } },
+      },
+    });
+  }
+
+  async deleteComment(ticketId: string, commentId: string, userId: string) {
+    const comment = await this.prisma.ticketComment.findUnique({
+      where: { id: commentId },
+      include: {
+        ticket: { include: { room: { include: { property: true } } } },
+      },
+    });
+
+    if (
+      !comment ||
+      comment.ticketId !== ticketId ||
+      comment.ticket.room.deletedAt
+    ) {
+      throw new NotFoundException('Comment not found');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+
+    if (!user?.isSuperAdmin && comment.authorId !== userId) {
+      const membership = await this.prisma.organizationMember.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: comment.ticket.room.property.organizationId,
+            userId,
+          },
+        },
+      });
+
+      if (membership?.role !== Role.PROPERTY_OWNER) {
+        throw new ForbiddenException('You cannot delete this comment');
+      }
+    }
+
+    await this.prisma.ticketComment.delete({
+      where: { id: commentId },
+    });
+
+    return { message: 'Comment deleted successfully' };
+  }
+
+  async addAttachment(ticketId: string, fileUrl: string, userId: string) {
+    const { ticket, room } = await this.getTicketWithRoomOrThrow(ticketId);
+    await this.verifyTicketRoomAccess(room, userId, 'update');
+
+    const updatedAttachments = [...ticket.attachments, fileUrl];
+
+    return this.prisma.ticket.update({
+      where: { id: ticketId },
+      data: { attachments: updatedAttachments },
+    });
+  }
+
+  async removeAttachment(ticketId: string, fileUrl: string, userId: string) {
+    const { ticket, room } = await this.getTicketWithRoomOrThrow(ticketId);
+    await this.verifyTicketRoomAccess(room, userId, 'update');
+
+    const updatedAttachments = ticket.attachments.filter((a) => a !== fileUrl);
+
+    return this.prisma.ticket.update({
+      where: { id: ticketId },
+      data: { attachments: updatedAttachments },
+    });
+  }
+
+  private async getTicketWithRoomOrThrow(ticketId: string) {
+    const ticket = await this.prisma.ticket.findUnique({
+      where: { id: ticketId },
+      include: { room: { include: { property: true } } },
+    });
+
+    if (!ticket || ticket.room.deletedAt) {
+      throw new NotFoundException('Ticket not found');
+    }
+
+    return { ticket, room: ticket.room };
   }
 
   private async getAccessibleRoomIds(
