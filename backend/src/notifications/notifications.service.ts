@@ -436,4 +436,51 @@ export class NotificationsService {
 
     return staff;
   }
+
+  async notifyBidSubmitted(options: {
+    recipientUserId: string;
+    agentName: string;
+    roomNumber: string;
+    bidId: string;
+    vacancyAdId: string;
+    proposedRent: number;
+  }): Promise<void> {
+    await this.createInAppAndOptionalEmail({
+      userId: options.recipientUserId,
+      type: NotificationType.BID_SUBMITTED,
+      title: 'New bid received',
+      body: `${options.agentName} proposed rent ${options.proposedRent} for room ${options.roomNumber}.`,
+      data: {
+        bidId: options.bidId,
+        vacancyAdId: options.vacancyAdId,
+      },
+    });
+  }
+
+  async notifyBidAccepted(options: {
+    recipientUserId: string;
+    roomNumber: string;
+    bidId: string;
+  }): Promise<void> {
+    await this.createInAppAndOptionalEmail({
+      userId: options.recipientUserId,
+      type: NotificationType.BID_WON,
+      title: 'Bid accepted',
+      body: `Your bid for room ${options.roomNumber} was accepted.`,
+      data: { bidId: options.bidId },
+    });
+  }
+
+  async notifyBidRejected(options: {
+    recipientUserId: string;
+    roomNumber: string;
+  }): Promise<void> {
+    await this.createInAppAndOptionalEmail({
+      userId: options.recipientUserId,
+      type: NotificationType.BID_REJECTED,
+      title: 'Bid update',
+      body: `Your bid for room ${options.roomNumber} was not accepted.`,
+      data: {},
+    });
+  }
 }

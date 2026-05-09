@@ -53,10 +53,18 @@ enum TicketPriority {
 }
 
 enum BidStatus {
-  ACTIVE
-  WON
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
   EXPIRED
-  CANCELLED
+}
+
+enum VacancyAdStatus {
+  ACTIVE
+  PAUSED
+  FILLED
+  EXPIRED
 }
 
 enum NotificationType {
@@ -66,6 +74,8 @@ enum NotificationType {
   ANNOUNCEMENT
   BID_WON
   BID_EXPIRED
+  BID_SUBMITTED
+  BID_REJECTED
   INVITE
 }
 
@@ -136,13 +146,14 @@ model User {
   ticketsCreated           Ticket[]              @relation("TicketCreator")
   ticketComments           TicketComment[]
   bids                     Bid[]
+  bidsAccepted             Bid[]                 @relation("BidAcceptedBy")
   notifications            Notification[]
   auditLogs                AuditLog[]
   announcementsSent        Announcement[]
   announcementReads        AnnouncementRead[]
   propertyManagerRoles     PropertyManager[]
   propertyManagersInvited  PropertyManager[]     @relation("PropertyManagerInvitedBy")
-  vacancyAdsAsAgent        VacancyAd[]
+  vacancyAdsCreated        VacancyAd[]           @relation("VacancyAdCreator")
 
   @@map("users")
 }
@@ -284,7 +295,6 @@ model Room {
   tenancies Tenancy[]
   invites   Invite[]
   tickets   Ticket[]
-  bids      Bid[]
   vacancyAd VacancyAd?
 
   @@unique([propertyId, roomNumber])
@@ -394,42 +404,54 @@ model TicketComment {
 // ============================================================
 
 model Bid {
-  id        String    @id @default(uuid())
-  roomId    String
-  agentId   String
-  amount    Decimal   @db.Decimal(10, 2)
-  status    BidStatus @default(ACTIVE)
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
+  id                String    @id @default(uuid())
+  vacancyAdId       String
+  agentId           String
+  proposedRent      Decimal   @db.Decimal(12, 2)
+  proposedMoveIn    DateTime
+  proposedDeposit   Decimal?  @db.Decimal(12, 2)
+  proposedLeaseTerm Int?
+  tenantDescription String?
+  notes             String?
+  status            BidStatus @default(PENDING)
+  acceptedAt        DateTime?
+  acceptedById      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  // Relations
-  room      Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  agent     User       @relation(fields: [agentId], references: [id])
-  vacancyAd VacancyAd?
+  vacancyAd    VacancyAd @relation(fields: [vacancyAdId], references: [id], onDelete: Cascade)
+  agent        User      @relation(fields: [agentId], references: [id])
+  acceptedBy   User?     @relation("BidAcceptedBy", fields: [acceptedById], references: [id])
+  wonVacancyAd VacancyAd? @relation("WinningVacancyAd")
 
-  @@index([roomId])
+  @@index([vacancyAdId])
   @@index([agentId])
   @@index([status])
   @@map("bids")
 }
 
 model VacancyAd {
-  id           String   @id @default(uuid())
-  roomId       String   @unique
-  winningBidId String   @unique
-  agentId      String
-  displayStart DateTime
-  displayEnd   DateTime
-  viewCount    Int      @default(0)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  id                     String          @id @default(uuid())
+  roomId                 String          @unique
+  createdById            String
+  askingRent             Decimal         @db.Decimal(12, 2)
+  agentCommission        Decimal         @db.Decimal(12, 2) @default(0)
+  isCommissionPercentage Boolean         @default(false)
+  description            String?
+  requirements           String[]        @default([])
+  advertisedUntil        DateTime?
+  allowBidding           Boolean         @default(true)
+  status                 VacancyAdStatus @default(ACTIVE)
+  winningBidId           String?         @unique
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
 
-  // Relations
   room       Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  winningBid Bid  @relation(fields: [winningBidId], references: [id])
-  agent      User @relation(fields: [agentId], references: [id])
+  createdBy  User @relation("VacancyAdCreator", fields: [createdById], references: [id])
+  winningBid Bid? @relation("WinningVacancyAd", fields: [winningBidId], references: [id])
+  bids       Bid[]
 
-  @@index([isActive])
+  @@index([status])
   @@map("vacancy_ads")
 }
 
