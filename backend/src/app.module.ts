@@ -6,6 +6,7 @@ import { AuthModule, JwtAuthGuard } from './auth';
 import { UsersModule } from './users';
 import { OrganizationsModule } from './organizations';
 import { InvitesModule } from './invites';
+import { PropertiesModule } from './properties';
 import { AppController } from './app.controller';
 
 @Module({
@@ -19,6 +20,7 @@ import { AppController } from './app.controller';
     UsersModule,
     OrganizationsModule,
     InvitesModule,
+    PropertiesModule,
   ],
   controllers: [AppController],
   providers: [
