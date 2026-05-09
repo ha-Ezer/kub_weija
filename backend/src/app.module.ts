@@ -9,6 +9,7 @@ import { InvitesModule } from './invites';
 import { PropertiesModule } from './properties';
 import { RoomsModule } from './rooms';
 import { TenanciesModule } from './tenancies';
+import { TicketsModule } from './tickets';
 import { AppController } from './app.controller';
 
 @Module({
@@ -25,6 +26,7 @@ import { AppController } from './app.controller';
     PropertiesModule,
     RoomsModule,
     TenanciesModule,
+    TicketsModule,
   ],
   controllers: [AppController],
   providers: [
