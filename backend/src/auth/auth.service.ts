@@ -1,0 +1,267 @@
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
+import { PrismaService } from '../prisma';
+import { RegisterDto, LoginDto, ChangePasswordDto } from './dto';
+import { JwtPayload } from './strategies/jwt.strategy';
+
+const SALT_ROUNDS = 12;
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private prisma: PrismaService,
+    private jwtService: JwtService,
+    private configService: ConfigService,
+  ) {}
+
+  async register(dto: RegisterDto) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+
+    if (existingUser) {
+      throw new ConflictException('Email already registered');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: dto.email.toLowerCase(),
+        passwordHash,
+        fullName: dto.fullName,
+        phone: dto.phone,
+        isVerified: false,
+      },
+    });
+
+    const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        isVerified: user.isVerified,
+        isSuperAdmin: user.isSuperAdmin,
+      },
+      ...tokens,
+    };
+  }
+
+  async login(dto: LoginDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (user.deletedAt) {
+      throw new UnauthorizedException('Account has been deactivated');
+    }
+
+    const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        isVerified: user.isVerified,
+        isSuperAdmin: user.isSuperAdmin,
+      },
+      ...tokens,
+    };
+  }
+
+  async refreshToken(refreshToken: string) {
+    const storedToken = await this.prisma.refreshToken.findUnique({
+      where: { token: refreshToken },
+      include: { user: true },
+    });
+
+    if (!storedToken) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    if (storedToken.expiresAt < new Date()) {
+      await this.prisma.refreshToken.delete({ where: { id: storedToken.id } });
+      throw new UnauthorizedException('Refresh token expired');
+    }
+
+    if (storedToken.user.deletedAt) {
+      throw new UnauthorizedException('Account has been deactivated');
+    }
+
+    await this.prisma.refreshToken.delete({ where: { id: storedToken.id } });
+
+    const tokens = await this.generateTokens(
+      storedToken.user.id,
+      storedToken.user.email,
+      storedToken.user.isSuperAdmin,
+    );
+
+    return {
+      user: {
+        id: storedToken.user.id,
+        email: storedToken.user.email,
+        fullName: storedToken.user.fullName,
+        isVerified: storedToken.user.isVerified,
+        isSuperAdmin: storedToken.user.isSuperAdmin,
+      },
+      ...tokens,
+    };
+  }
+
+  async logout(refreshToken: string) {
+    await this.prisma.refreshToken.deleteMany({
+      where: { token: refreshToken },
+    });
+
+    return { message: 'Logged out successfully' };
+  }
+
+  async logoutAll(userId: string) {
+    await this.prisma.refreshToken.deleteMany({
+      where: { userId },
+    });
+
+    return { message: 'Logged out from all devices' };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || !user.passwordHash) {
+      throw new BadRequestException('Cannot change password for this account');
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
+
+    if (!isCurrentPasswordValid) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, SALT_ROUNDS);
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: newPasswordHash },
+    });
+
+    await this.prisma.refreshToken.deleteMany({
+      where: { userId },
+    });
+
+    return { message: 'Password changed successfully' };
+  }
+
+  async getMe(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        phone: true,
+        avatarUrl: true,
+        isVerified: true,
+        isSuperAdmin: true,
+        createdAt: true,
+        memberships: {
+          select: {
+            role: true,
+            organization: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                currency: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    return user;
+  }
+
+  private async generateTokens(userId: string, email: string, isSuperAdmin: boolean) {
+    const payload: JwtPayload = {
+      sub: userId,
+      email,
+      isSuperAdmin,
+    };
+
+    const accessToken = this.jwtService.sign(payload, {
+      secret: this.configService.get<string>('JWT_SECRET'),
+      expiresIn: this.configService.get<string>('JWT_EXPIRY', '15m'),
+    });
+
+    const refreshToken = randomBytes(64).toString('hex');
+    const refreshExpiry = this.configService.get<string>('JWT_REFRESH_EXPIRY', '7d');
+    const expiresAt = new Date();
+
+    const match = refreshExpiry.match(/^(\d+)([dhms])$/);
+    if (match) {
+      const value = parseInt(match[1], 10);
+      const unit = match[2];
+      switch (unit) {
+        case 'd':
+          expiresAt.setDate(expiresAt.getDate() + value);
+          break;
+        case 'h':
+          expiresAt.setHours(expiresAt.getHours() + value);
+          break;
+        case 'm':
+          expiresAt.setMinutes(expiresAt.getMinutes() + value);
+          break;
+        case 's':
+          expiresAt.setSeconds(expiresAt.getSeconds() + value);
+          break;
+      }
+    } else {
+      expiresAt.setDate(expiresAt.getDate() + 7);
+    }
+
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        token: refreshToken,
+        expiresAt,
+      },
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      expiresIn: this.configService.get<string>('JWT_EXPIRY', '15m'),
+    };
+  }
+}
