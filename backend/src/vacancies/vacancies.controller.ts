@@ -46,6 +46,14 @@ export class VacanciesController {
     return this.vacanciesService.findReadyToRentRooms(organizationId, userId);
   }
 
+  @Get('stats')
+  async getVacancyStats(
+    @Query('organizationId', ParseUUIDPipe) organizationId: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.vacanciesService.getVacancyStats(organizationId, userId);
+  }
+
   @Public()
   @Get('public/:id')
   async findOnePublic(@Param('id', ParseUUIDPipe) id: string) {

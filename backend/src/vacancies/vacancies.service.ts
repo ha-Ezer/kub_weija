@@ -11,6 +11,7 @@ import {
   TenancyStatus,
   Prisma,
   VacancyAdStatus,
+  BidStatus,
 } from '@prisma/client';
 import {
   SetRoomReadyDto,
@@ -603,6 +604,74 @@ export class VacanciesService {
     }
 
     return { expired: result.count };
+  }
+
+  async getVacancyStats(organizationId: string, userId: string) {
+    await this.verifyOrganizationStaff(organizationId, userId);
+
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+
+    const [
+      totalVacantReadyRooms,
+      activeAds,
+      pendingBids,
+      acceptedBidsThisMonth,
+      filledThisMonth,
+      activeAdsWithPendingBids,
+    ] = await Promise.all([
+      this.prisma.room.count({
+        where: {
+          readyToRent: true,
+          deletedAt: null,
+          property: { organizationId, deletedAt: null },
+          tenancies: { none: { status: TenancyStatus.ACTIVE } },
+        },
+      }),
+      this.prisma.vacancyAd.count({
+        where: {
+          status: VacancyAdStatus.ACTIVE,
+          room: { property: { organizationId } },
+        },
+      }),
+      this.prisma.bid.count({
+        where: {
+          status: BidStatus.PENDING,
+          vacancyAd: { room: { property: { organizationId } } },
+        },
+      }),
+      this.prisma.bid.count({
+        where: {
+          status: BidStatus.ACCEPTED,
+          acceptedAt: { gte: monthStart },
+          vacancyAd: { room: { property: { organizationId } } },
+        },
+      }),
+      this.prisma.vacancyAd.count({
+        where: {
+          status: VacancyAdStatus.FILLED,
+          updatedAt: { gte: monthStart },
+          room: { property: { organizationId } },
+        },
+      }),
+      this.prisma.vacancyAd.count({
+        where: {
+          status: VacancyAdStatus.ACTIVE,
+          room: { property: { organizationId } },
+          bids: { some: { status: BidStatus.PENDING } },
+        },
+      }),
+    ]);
+
+    return {
+      totalVacantReadyRooms,
+      activeAds,
+      pendingBids,
+      acceptedBidsThisMonth,
+      filledThisMonth,
+      activeAdsWithoutPendingBids: activeAds - activeAdsWithPendingBids,
+    };
   }
 
   private async auditRoomReady(

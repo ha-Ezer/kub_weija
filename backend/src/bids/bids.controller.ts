@@ -9,7 +9,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { BidsService } from './bids.service';
-import { CreateBidDto, UpdateBidDto, BidQueryDto } from './dto';
+import { CreateBidDto, UpdateBidDto, BidQueryDto, ConfirmWinnerDto } from './dto';
 import { CurrentUser } from '../common/decorators';
 
 @Controller('bids')
@@ -27,6 +27,11 @@ export class BidsController {
     @Query() query: BidQueryDto,
   ) {
     return this.bidsService.findMyBids(userId, query);
+  }
+
+  @Get('agent/commissions')
+  async getAgentCommissions(@CurrentUser('id') userId: string) {
+    return this.bidsService.getAgentCommissions(userId);
   }
 
   @Get('vacancy/:vacancyAdId')
@@ -70,6 +75,15 @@ export class BidsController {
     @Body() body: { reason?: string },
   ) {
     return this.bidsService.reject(id, userId, body?.reason);
+  }
+
+  @Post(':id/confirm-winner')
+  async confirmWinner(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+    @Body() dto: ConfirmWinnerDto,
+  ) {
+    return this.bidsService.confirmWinner(id, userId, dto);
   }
 
   @Get(':id')

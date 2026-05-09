@@ -3,8 +3,10 @@ import { BidsController } from './bids.controller';
 import { BidsService } from './bids.service';
 import { NotificationsModule } from '../notifications';
 
+import { TenanciesModule } from '../tenancies';
+
 @Module({
-  imports: [NotificationsModule],
+  imports: [NotificationsModule, TenanciesModule],
   controllers: [BidsController],
   providers: [BidsService],
   exports: [BidsService],

@@ -483,4 +483,24 @@ export class NotificationsService {
       data: {},
     });
   }
+
+  async notifyDealConfirmedForAgent(options: {
+    recipientUserId: string;
+    roomNumber: string;
+    bidId: string;
+    tenancyId: string;
+    commission: number;
+  }): Promise<void> {
+    await this.createInAppAndOptionalEmail({
+      userId: options.recipientUserId,
+      type: NotificationType.BID_WON,
+      title: 'Deal confirmed',
+      body: `Tenancy created for room ${options.roomNumber}. Commission: ${options.commission}.`,
+      data: {
+        bidId: options.bidId,
+        tenancyId: options.tenancyId,
+        commission: options.commission,
+      },
+    });
+  }
 }

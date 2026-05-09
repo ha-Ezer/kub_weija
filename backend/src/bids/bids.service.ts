@@ -7,14 +7,16 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import { Role, BidStatus, VacancyAdStatus, Prisma } from '@prisma/client';
-import { CreateBidDto, UpdateBidDto, BidQueryDto } from './dto';
+import { CreateBidDto, UpdateBidDto, BidQueryDto, ConfirmWinnerDto } from './dto';
 import { NotificationsService } from '../notifications';
+import { TenanciesService } from '../tenancies';
 
 @Injectable()
 export class BidsService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private tenanciesService: TenanciesService,
   ) {}
 
   async create(dto: CreateBidDto, userId: string) {
@@ -397,6 +399,189 @@ export class BidsService {
         total,
         totalPages: Math.ceil(total / limit) || 0,
       },
+    };
+  }
+
+  async confirmWinner(bidId: string, userId: string, tenantDetails: ConfirmWinnerDto) {
+    const bid = await this.prisma.bid.findUnique({
+      where: { id: bidId },
+      include: {
+        vacancyAd: {
+          include: {
+            room: { include: { property: true } },
+          },
+        },
+        agent: true,
+      },
+    });
+
+    if (!bid) {
+      throw new NotFoundException('Bid not found');
+    }
+
+    await this.verifyAdOwnerAccess(
+      bid.vacancyAd.room.property.organizationId,
+      bid.vacancyAd.room.propertyId,
+      userId,
+    );
+
+    if (bid.status !== BidStatus.ACCEPTED) {
+      throw new BadRequestException('Bid must be accepted first');
+    }
+
+    const room = bid.vacancyAd.room;
+    const property = room.property;
+
+    let tenantId = tenantDetails.tenantId;
+    let tenantUser = tenantId
+      ? await this.prisma.user.findUnique({ where: { id: tenantId } })
+      : null;
+
+    if (!tenantId && tenantDetails.tenantEmail) {
+      const email = tenantDetails.tenantEmail.toLowerCase();
+      tenantUser = await this.prisma.user.findUnique({
+        where: { email },
+      });
+
+      if (!tenantUser) {
+        tenantUser = await this.prisma.user.create({
+          data: {
+            email,
+            fullName: tenantDetails.tenantName,
+            phone: tenantDetails.tenantPhone,
+            isVerified: false,
+          },
+        });
+      }
+
+      tenantId = tenantUser.id;
+
+      await this.prisma.organizationMember.upsert({
+        where: {
+          organizationId_userId: {
+            organizationId: property.organizationId,
+            userId: tenantId,
+          },
+        },
+        update: {},
+        create: {
+          organizationId: property.organizationId,
+          userId: tenantId,
+          role: Role.TENANT,
+        },
+      });
+    }
+
+    if (!tenantId || !tenantUser || tenantUser.deletedAt) {
+      throw new BadRequestException('Tenant ID or email required');
+    }
+
+    const startDate = tenantDetails.startDate
+      ? new Date(tenantDetails.startDate)
+      : bid.proposedMoveIn;
+
+    const agentLabel =
+      bid.agent.fullName?.trim() || bid.agent.email || 'Agent';
+
+    const tenancy = await this.tenanciesService.create(
+      {
+        roomId: room.id,
+        tenantId,
+        startDate: startDate.toISOString(),
+        endDate: new Date(tenantDetails.endDate).toISOString(),
+        monthlyRent: Number(bid.proposedRent),
+        deposit: bid.proposedDeposit ? Number(bid.proposedDeposit) : 0,
+        totalDue: tenantDetails.totalDue,
+        totalPaid: 0,
+        notes: `Created from winning bid (${agentLabel}).`,
+      },
+      userId,
+    );
+
+    await this.prisma.room.update({
+      where: { id: room.id },
+      data: { readyToRent: false, advertisedUntil: null },
+    });
+
+    const commission = bid.vacancyAd.isCommissionPercentage
+      ? (Number(bid.proposedRent) * Number(bid.vacancyAd.agentCommission)) / 100
+      : Number(bid.vacancyAd.agentCommission);
+
+    const commissionNote = `[Commission]: ${commission} (${
+      bid.vacancyAd.isCommissionPercentage
+        ? `${bid.vacancyAd.agentCommission}%`
+        : 'fixed'
+    })`;
+
+    await this.prisma.bid.update({
+      where: { id: bidId },
+      data: {
+        notes: [bid.notes, commissionNote].filter(Boolean).join('\n'),
+      },
+    });
+
+    await this.notificationsService.notifyDealConfirmedForAgent({
+      recipientUserId: bid.agentId,
+      roomNumber: room.roomNumber,
+      bidId,
+      tenancyId: tenancy.id,
+      commission,
+    });
+
+    return {
+      tenancy,
+      commission,
+      agent: {
+        id: bid.agent.id,
+        name: bid.agent.fullName,
+        email: bid.agent.email,
+      },
+    };
+  }
+
+  async getAgentCommissions(agentId: string) {
+    const acceptedBids = await this.prisma.bid.findMany({
+      where: {
+        agentId,
+        status: BidStatus.ACCEPTED,
+      },
+      include: {
+        vacancyAd: {
+          include: {
+            room: {
+              select: {
+                roomNumber: true,
+                property: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { acceptedAt: 'desc' },
+    });
+
+    let totalCommission = 0;
+    const deals = acceptedBids.map((b) => {
+      const commission = b.vacancyAd.isCommissionPercentage
+        ? (Number(b.proposedRent) * Number(b.vacancyAd.agentCommission)) / 100
+        : Number(b.vacancyAd.agentCommission);
+
+      totalCommission += commission;
+
+      return {
+        bidId: b.id,
+        room: b.vacancyAd.room.roomNumber,
+        property: b.vacancyAd.room.property.name,
+        rent: Number(b.proposedRent),
+        commission,
+        acceptedAt: b.acceptedAt,
+      };
+    });
+
+    return {
+      deals,
+      totalCommission,
+      dealCount: deals.length,
     };
   }
 
