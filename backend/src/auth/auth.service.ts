@@ -14,6 +14,13 @@ import { JwtPayload } from './strategies/jwt.strategy';
 
 const SALT_ROUNDS = 12;
 
+export interface GoogleUserPayload {
+  googleId: string;
+  email: string | undefined;
+  fullName: string | undefined;
+  avatarUrl?: string;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -175,6 +182,62 @@ export class AuthService {
     });
 
     return { message: 'Password changed successfully' };
+  }
+
+  async googleLogin(googleUser: GoogleUserPayload) {
+    if (!googleUser.email) {
+      throw new BadRequestException('Google account must have an email');
+    }
+
+    let user = await this.prisma.user.findUnique({
+      where: { googleId: googleUser.googleId },
+    });
+
+    if (!user) {
+      user = await this.prisma.user.findUnique({
+        where: { email: googleUser.email.toLowerCase() },
+      });
+
+      if (user) {
+        user = await this.prisma.user.update({
+          where: { id: user.id },
+          data: {
+            googleId: googleUser.googleId,
+            avatarUrl: user.avatarUrl || googleUser.avatarUrl,
+            fullName: user.fullName || googleUser.fullName,
+            isVerified: true,
+          },
+        });
+      } else {
+        user = await this.prisma.user.create({
+          data: {
+            email: googleUser.email.toLowerCase(),
+            googleId: googleUser.googleId,
+            fullName: googleUser.fullName,
+            avatarUrl: googleUser.avatarUrl,
+            isVerified: true,
+          },
+        });
+      }
+    }
+
+    if (user.deletedAt) {
+      throw new UnauthorizedException('Account has been deactivated');
+    }
+
+    const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        avatarUrl: user.avatarUrl,
+        isVerified: user.isVerified,
+        isSuperAdmin: user.isSuperAdmin,
+      },
+      ...tokens,
+    };
   }
 
   async getMe(userId: string) {

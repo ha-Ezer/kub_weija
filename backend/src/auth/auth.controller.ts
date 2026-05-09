@@ -1,7 +1,19 @@
-import { Controller, Post, Get, Body, HttpCode, HttpStatus } from '@nestjs/common';
-import { AuthService } from './auth.service';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { AuthService, GoogleUserPayload } from './auth.service';
 import { RegisterDto, LoginDto, RefreshTokenDto, ChangePasswordDto } from './dto';
 import { Public, CurrentUser } from '../common/decorators';
+import { GoogleAuthGuard } from './guards/google-auth.guard';
 
 @Controller('auth')
 export class AuthController {
@@ -25,6 +37,29 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async refreshToken(@Body() dto: RefreshTokenDto) {
     return this.authService.refreshToken(dto.refreshToken);
+  }
+
+  @Public()
+  @Get('google')
+  @UseGuards(GoogleAuthGuard)
+  googleAuth() {
+    return;
+  }
+
+  @Public()
+  @Get('google/callback')
+  @UseGuards(GoogleAuthGuard)
+  async googleAuthCallback(@Req() req: Request, @Res() res: Response) {
+    const googleUser = req.user as GoogleUserPayload;
+    const result = await this.authService.googleLogin(googleUser);
+
+    const frontendUrl = process.env.CORS_ORIGIN || 'http://localhost:5173';
+    const params = new URLSearchParams({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    });
+
+    res.redirect(`${frontendUrl}/auth/callback?${params.toString()}`);
   }
 
   @Post('logout')
