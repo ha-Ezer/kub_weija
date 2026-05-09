@@ -33,6 +33,29 @@ export type PropertySummary = {
   _count?: { rooms: number };
 };
 
+export type PropertyStats = {
+  totalRooms: number;
+  occupiedRooms: number;
+  vacantRooms: number;
+  occupancyRate: number;
+  totalDue: number;
+  totalPaid: number;
+  totalBalance: number;
+};
+
+export type PropertyDetail = {
+  id: string;
+  organizationId: string;
+  name: string;
+  address?: string | null;
+  city?: string | null;
+  country?: string | null;
+  description?: string | null;
+  organization?: { id: string; name: string; currency: string };
+  stats: PropertyStats;
+  _count?: { rooms: number };
+};
+
 export type Room = {
   id: string;
   propertyId: string;

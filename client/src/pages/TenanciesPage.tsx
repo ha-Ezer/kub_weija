@@ -64,7 +64,7 @@ export function TenanciesPage() {
         return;
       }
       try {
-        const list = await fetchProperties(organizationId);
+        const list = await fetchProperties({ organizationId });
         setProperties(list);
         setSelectedPropertyId((prev) => {
           if (prev && list.some((p) => p.id === prev)) return prev;

@@ -15,7 +15,7 @@ export function AuthCallbackPage() {
   useEffect(() => {
     if (!ready) return;
     if (user) {
-      nav('/', { replace: true });
+      nav('/dashboard', { replace: true });
       return;
     }
 
@@ -44,7 +44,7 @@ export function AuthCallbackPage() {
         });
     }
 
-    void oauthExchange.then(() => nav('/', { replace: true })).catch(() => setFailed(true));
+    void oauthExchange.then(() => nav('/dashboard', { replace: true })).catch(() => setFailed(true));
   }, [ready, user, completeOAuth, nav]);
 
   if (failed) return <Navigate to="/login" replace />;

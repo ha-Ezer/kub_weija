@@ -14,7 +14,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (ready && user) return <Navigate to="/" replace />;
+  if (ready && user) return <Navigate to="/dashboard" replace />;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -22,7 +22,7 @@ export function LoginPage() {
     try {
       await login(email, password);
       toast.push('Signed in', 'success');
-      nav('/', { replace: true });
+      nav('/dashboard', { replace: true });
     } catch (err) {
       toast.push(err instanceof Error ? err.message : 'Login failed', 'error');
     } finally {

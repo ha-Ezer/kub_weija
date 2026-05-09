@@ -7,6 +7,10 @@ import { AuditPage } from './pages/AuditPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { PropertiesPage } from './pages/PropertiesPage';
+import { PropertyDetailPage } from './pages/PropertyDetailPage';
+import { ComingSoonPage } from './pages/ComingSoonPage';
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { user, ready } = useAuth();
@@ -35,10 +39,24 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<TenanciesPage />} />
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="properties" element={<PropertiesPage />} />
+        <Route path="properties/:id" element={<PropertyDetailPage />} />
+        <Route path="rooms" element={<TenanciesPage />} />
+        <Route
+          path="tenants"
+          element={<ComingSoonPage title="Tenants" workUnits="WU-011 Tenancies, WU-012 Tenant invitation" />}
+        />
+        <Route path="tickets" element={<ComingSoonPage title="Tickets" workUnits="WU-013 Tickets, WU-028 Kanban" />} />
+        <Route path="vacancies" element={<ComingSoonPage title="Vacancies" workUnits="WU-018 Vacancies, WU-019 Bidding" />} />
+        <Route path="bids" element={<ComingSoonPage title="My bids" workUnits="WU-019, WU-020, WU-029" />} />
+        <Route path="my-tenancy" element={<ComingSoonPage title="My tenancy" workUnits="WU-011 tenant APIs" />} />
+        <Route path="settings" element={<ComingSoonPage title="Settings" workUnits="WU-030" />} />
+        <Route path="profile" element={<ComingSoonPage title="Profile" workUnits="WU-006 Users profile" />} />
         <Route path="audit" element={<AuditPage />} />
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );
 }

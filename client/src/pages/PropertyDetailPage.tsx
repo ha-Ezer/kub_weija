@@ -1,0 +1,256 @@
+import { useParams, Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Settings, Plus, DoorOpen, Users, Ticket, UserCog } from 'lucide-react';
+import { fetchProperty, fetchPropertyManagers } from '../services/properties';
+import type { PropertyDetail } from '../types';
+import type { PropertyManagerRow } from '../services/properties';
+import { fetchRooms } from '../services/rooms';
+import type { Room } from '../types';
+import { useToast } from '../context/ToastContext';
+import { Card } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { StatCard } from '../components/StatCard';
+import { formatDisplayDate, formatGhc } from '../lib/format';
+import { RoomFormModal } from '../components/RoomFormModal';
+
+type Tab = 'rooms' | 'tenants' | 'tickets' | 'managers';
+
+function statusPill(status: string): string {
+  const s = status.toLowerCase();
+  if (s === 'vacant') return 'bg-slate-600/40 text-slate-200 ring-slate-500/30';
+  if (s === 'safe') return 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/25';
+  if (s === 'attention') return 'bg-amber-500/15 text-amber-200 ring-amber-500/25';
+  if (s === 'warning') return 'bg-orange-500/15 text-orange-200 ring-orange-500/25';
+  if (s === 'critical') return 'bg-rose-500/15 text-rose-200 ring-rose-500/25';
+  return 'bg-slate-600/40 text-slate-300 ring-slate-500/25';
+}
+
+export function PropertyDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const toast = useToast();
+  const [property, setProperty] = useState<PropertyDetail | null>(null);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [managers, setManagers] = useState<PropertyManagerRow[]>([]);
+  const [tab, setTab] = useState<Tab>('rooms');
+  const [loading, setLoading] = useState(true);
+  const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [editRoom, setEditRoom] = useState<Room | null>(null);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    try {
+      const [p, rRaw, mgrs] = await Promise.all([
+        fetchProperty(id),
+        fetchRooms(id),
+        fetchPropertyManagers(id).catch(() => [] as PropertyManagerRow[]),
+      ]);
+      setProperty(p);
+      setRooms(rRaw);
+      setManagers(mgrs);
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : 'Failed to load property', 'error');
+      setProperty(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [id, toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (loading) {
+    return <div className="py-24 text-center text-sm text-slate-500">Loading property…</div>;
+  }
+
+  if (!property) {
+    return (
+      <Card className="border-slate-800/80 p-8 text-center text-slate-400">
+        Property not found.{' '}
+        <Link to="/properties" className="text-cyan-400 hover:text-cyan-300">
+          Back to list
+        </Link>
+      </Card>
+    );
+  }
+
+  const stats = property.stats;
+  const currency = property.organization?.currency ?? 'GHS';
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'rooms', label: 'Rooms' },
+    { id: 'tenants', label: 'Tenants' },
+    { id: 'tickets', label: 'Tickets' },
+    { id: 'managers', label: 'Managers' },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <Link
+            to="/properties"
+            className="mb-2 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Properties
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">{property.name}</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            {[property.address, property.city].filter(Boolean).join(', ') || '—'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" className="gap-2" type="button" disabled title="Property settings — coming soon">
+            <Settings className="h-4 w-4" />
+            Settings
+          </Button>
+          <Button
+            variant="primary"
+            className="gap-2"
+            type="button"
+            onClick={() => {
+              setEditRoom(null);
+              setRoomModalOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Add room
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard title="Total rooms" value={stats.totalRooms} icon={<DoorOpen className="h-5 w-5" />} tone="cyan" />
+        <StatCard title="Occupied" value={stats.occupiedRooms} icon={<Users className="h-5 w-5" />} tone="emerald" />
+        <StatCard title="Vacant" value={stats.vacantRooms} icon={<DoorOpen className="h-5 w-5" />} tone="amber" />
+        <StatCard
+          title="Occupancy"
+          value={`${stats.occupancyRate}%`}
+          icon={<Users className="h-5 w-5" />}
+          tone="violet"
+        />
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-800/80 pb-2">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+              tab === t.id
+                ? 'bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-500/25'
+                : 'text-slate-500 hover:bg-slate-800/60 hover:text-slate-200'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'rooms' ? (
+        rooms.length === 0 ? (
+          <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-500">No rooms yet.</Card>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-800/80">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-950/90 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Room</th>
+                  <th className="px-4 py-3">Tenant</th>
+                  <th className="px-4 py-3">Ends</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Rent/mo</th>
+                  <th className="px-4 py-3 text-right">Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {rooms.map((r) => (
+                  <tr
+                    key={r.id}
+                    className="cursor-pointer bg-slate-950/20 hover:bg-slate-800/40"
+                    onClick={() => {
+                      setEditRoom(r);
+                      setRoomModalOpen(true);
+                    }}
+                  >
+                    <td className="px-4 py-3 font-medium text-white">{r.room_no}</td>
+                    <td className="px-4 py-3 text-slate-300">{r.tenant_name || '—'}</td>
+                    <td className="px-4 py-3 text-slate-400">{formatDisplayDate(r.end_date)}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${statusPill(r.status)}`}
+                      >
+                        {r.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-slate-200">
+                      {currency} {formatGhc(r.monthlyRent ?? 0)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-slate-200">{formatGhc(r.rent_balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : null}
+
+      {tab === 'tenants' ? (
+        <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
+          Tenant directory and invites ship with <strong className="text-slate-300">WU-011 / WU-012</strong>. Use the room
+          ledger for active lease balances today.
+        </Card>
+      ) : null}
+
+      {tab === 'tickets' ? (
+        <Card className="flex flex-col items-center gap-2 border-slate-800/80 p-8 text-center text-sm text-slate-400">
+          <Ticket className="h-8 w-8 text-slate-600" />
+          Maintenance tickets and kanban are in <strong className="text-slate-300">WU-013 / WU-028</strong>.
+        </Card>
+      ) : null}
+
+      {tab === 'managers' ? (
+        managers.length === 0 ? (
+          <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-500">No assigned property managers.</Card>
+        ) : (
+          <ul className="divide-y divide-slate-800/80 rounded-xl border border-slate-800/80 bg-slate-950/30">
+            {managers.map((m) => (
+              <li key={m.id} className="flex items-center justify-between px-4 py-3 text-sm">
+                <div>
+                  <div className="font-medium text-white">{m.user?.fullName || m.user?.email || m.userId}</div>
+                  <div className="text-xs text-slate-500">{m.user?.email}</div>
+                </div>
+                <UserCog className="h-4 w-4 text-slate-600" />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+
+      <p className="text-xs text-slate-600">
+        Tip: bulk actions and exports live on the{' '}
+        <Link to="/rooms" className="text-cyan-500/80 hover:text-cyan-400">
+          Room ledger
+        </Link>{' '}
+        page.
+      </p>
+
+      <RoomFormModal
+        open={roomModalOpen}
+        propertyId={property.id}
+        initial={editRoom}
+        onClose={() => {
+          setRoomModalOpen(false);
+          setEditRoom(null);
+        }}
+        onSaved={() => {
+          toast.push('Saved', 'success');
+          void load();
+        }}
+      />
+    </div>
+  );
+}
