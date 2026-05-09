@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService, GoogleUserPayload } from './auth.service';
-import { RegisterDto, LoginDto, RefreshTokenDto, ChangePasswordDto } from './dto';
+import { RegisterDto, LoginDto, RefreshTokenDto, ChangePasswordDto, RegisterTenantDto } from './dto';
 import { Public, CurrentUser } from '../common/decorators';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 
@@ -30,6 +30,12 @@ export class AuthController {
   @Post('register/invite/:token')
   async registerWithInvite(@Param('token') token: string, @Body() dto: RegisterDto) {
     return this.authService.registerWithInvite(dto, token);
+  }
+
+  @Public()
+  @Post('register/tenant')
+  async registerTenant(@Body() dto: RegisterTenantDto) {
+    return this.authService.registerTenant(dto);
   }
 
   @Public()

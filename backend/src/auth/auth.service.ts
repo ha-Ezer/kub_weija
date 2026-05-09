@@ -10,8 +10,9 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma';
 import { InvitesService } from '../invites/invites.service';
-import { RegisterDto, LoginDto, ChangePasswordDto } from './dto';
+import { RegisterDto, LoginDto, ChangePasswordDto, RegisterTenantDto } from './dto';
 import { JwtPayload } from './strategies/jwt.strategy';
+import { Role } from '@prisma/client';
 
 const SALT_ROUNDS = 12;
 
@@ -39,6 +40,15 @@ export class AuthService {
     const result = await this.register(dto);
     await this.invitesService.accept(inviteToken, result.user.id);
     return result;
+  }
+
+  async registerTenant(dto: RegisterTenantDto) {
+    const invite = await this.invitesService.findByToken(dto.inviteToken);
+    if (invite.role !== Role.TENANT || !invite.roomId) {
+      throw new BadRequestException('Invalid tenant invitation');
+    }
+    const { inviteToken, ...register } = dto;
+    return this.registerWithInvite(register, inviteToken);
   }
 
   async register(dto: RegisterDto) {

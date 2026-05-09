@@ -6,9 +6,18 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
-import { Role } from '@prisma/client';
-import { CreateInviteDto } from './dto';
+import { Role, TenancyStatus, Prisma } from '@prisma/client';
+import { CreateInviteDto, InviteTenantDto } from './dto';
 import { randomBytes } from 'crypto';
+
+type TenantInvitePayload = {
+  startDate: string;
+  endDate: string;
+  monthlyRent: number;
+  deposit?: number;
+  totalDue?: number;
+  notes?: string | null;
+};
 
 const INVITE_EXPIRY_DAYS = 7;
 
@@ -88,6 +97,123 @@ export class InvitesService {
     return invite;
   }
 
+  /**
+   * Invite a tenant to a room with lease terms stored on the invite (accepted via POST …/accept).
+   */
+  async inviteTenant(dto: InviteTenantDto, inviterId: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { id: dto.roomId },
+      include: { property: true },
+    });
+
+    if (!room || room.deletedAt) {
+      throw new NotFoundException('Room not found');
+    }
+
+    await this.verifyPropertyInviteAccess(room.propertyId, inviterId);
+    await this.verifyInviterPermission(
+      room.property.organizationId,
+      inviterId,
+      Role.TENANT,
+    );
+
+    const existingTenancy = await this.prisma.tenancy.findFirst({
+      where: {
+        roomId: dto.roomId,
+        status: TenancyStatus.ACTIVE,
+      },
+    });
+
+    if (existingTenancy) {
+      throw new ConflictException('Room already has an active tenancy');
+    }
+
+    const pendingRoomInvite = await this.prisma.invite.findFirst({
+      where: {
+        roomId: dto.roomId,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (pendingRoomInvite) {
+      throw new ConflictException('Room already has a pending tenant invitation');
+    }
+
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+
+    if (existingUser) {
+      const existingMembership = await this.prisma.organizationMember.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: room.property.organizationId,
+            userId: existingUser.id,
+          },
+        },
+      });
+
+      if (existingMembership) {
+        throw new ConflictException('User is already a member of this organization');
+      }
+    }
+
+    const existingEmailInvite = await this.prisma.invite.findFirst({
+      where: {
+        email: dto.email.toLowerCase(),
+        organizationId: room.property.organizationId,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (existingEmailInvite) {
+      throw new ConflictException('An active invitation already exists for this email');
+    }
+
+    const startDate = new Date(dto.startDate);
+    const endDate = new Date(dto.endDate);
+    if (endDate <= startDate) {
+      throw new BadRequestException('End date must be after start date');
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + INVITE_EXPIRY_DAYS);
+
+    const tenantInvitePayload: TenantInvitePayload = {
+      startDate: dto.startDate,
+      endDate: dto.endDate,
+      monthlyRent: dto.monthlyRent,
+      deposit: dto.deposit ?? 0,
+      totalDue: dto.totalDue ?? 0,
+      notes: dto.notes ?? null,
+    };
+
+    const invite = await this.prisma.invite.create({
+      data: {
+        email: dto.email.toLowerCase(),
+        token,
+        role: Role.TENANT,
+        organizationId: room.property.organizationId,
+        propertyId: room.propertyId,
+        roomId: dto.roomId,
+        inviterId,
+        expiresAt,
+        tenantInvitePayload: tenantInvitePayload as Prisma.InputJsonValue,
+      },
+      include: {
+        organization: { select: { name: true } },
+        property: { select: { name: true } },
+        room: { select: { roomNumber: true } },
+        inviter: { select: { fullName: true, email: true } },
+      },
+    });
+
+    return invite;
+  }
+
   async findByToken(token: string) {
     const invite = await this.prisma.invite.findUnique({
       where: { token },
@@ -138,8 +264,15 @@ export class InvitesService {
         },
       });
 
-      await tx.organizationMember.create({
-        data: {
+      await tx.organizationMember.upsert({
+        where: {
+          organizationId_userId: {
+            organizationId: invite.organizationId,
+            userId,
+          },
+        },
+        update: {},
+        create: {
           organizationId: invite.organizationId,
           userId,
           role: invite.role,
@@ -152,6 +285,43 @@ export class InvitesService {
             propertyId: invite.propertyId,
             userId,
             invitedById: invite.inviterId,
+          },
+        });
+      }
+
+      if (
+        invite.role === Role.TENANT &&
+        invite.roomId &&
+        invite.tenantInvitePayload != null
+      ) {
+        const payload = this.parseTenantInvitePayload(invite.tenantInvitePayload);
+
+        const activeTenancy = await tx.tenancy.findFirst({
+          where: {
+            roomId: invite.roomId,
+            status: TenancyStatus.ACTIVE,
+          },
+        });
+
+        if (activeTenancy) {
+          throw new ConflictException('Room is no longer available');
+        }
+
+        const u = await tx.user.findUnique({ where: { id: userId } });
+
+        await tx.tenancy.create({
+          data: {
+            roomId: invite.roomId,
+            tenantId: userId,
+            startDate: new Date(payload.startDate),
+            endDate: new Date(payload.endDate),
+            monthlyRent: payload.monthlyRent,
+            deposit: payload.deposit ?? 0,
+            totalDue: payload.totalDue ?? 0,
+            totalPaid: 0,
+            status: TenancyStatus.ACTIVE,
+            notes: payload.notes ?? undefined,
+            tenantEmail: u?.email,
           },
         });
       }
@@ -319,5 +489,71 @@ export class InvitesService {
       return 'expired';
     }
     return 'pending';
+  }
+
+  private parseTenantInvitePayload(raw: Prisma.JsonValue): TenantInvitePayload {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new BadRequestException('Invalid tenant invitation payload');
+    }
+    const o = raw as Record<string, unknown>;
+    const startDate = o.startDate;
+    const endDate = o.endDate;
+    const monthlyRent = o.monthlyRent;
+    if (typeof startDate !== 'string' || typeof endDate !== 'string') {
+      throw new BadRequestException('Invalid tenant invitation payload');
+    }
+    if (typeof monthlyRent !== 'number' || monthlyRent < 0) {
+      throw new BadRequestException('Invalid tenant invitation payload');
+    }
+    return {
+      startDate,
+      endDate,
+      monthlyRent,
+      deposit: typeof o.deposit === 'number' ? o.deposit : 0,
+      totalDue: typeof o.totalDue === 'number' ? o.totalDue : 0,
+      notes: typeof o.notes === 'string' ? o.notes : o.notes === null ? null : undefined,
+    };
+  }
+
+  private async verifyPropertyInviteAccess(propertyId: string, userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (user?.isSuperAdmin) {
+      const p = await this.prisma.property.findUnique({ where: { id: propertyId } });
+      if (!p || p.deletedAt) {
+        throw new NotFoundException('Property not found');
+      }
+      return;
+    }
+
+    const property = await this.prisma.property.findUnique({
+      where: { id: propertyId },
+    });
+
+    if (!property || property.deletedAt) {
+      throw new NotFoundException('Property not found');
+    }
+
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: property.organizationId,
+          userId,
+        },
+      },
+    });
+
+    if (!membership) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    if (membership.role === Role.PROPERTY_MANAGER) {
+      const assignment = await this.prisma.propertyManager.findFirst({
+        where: { propertyId, userId },
+      });
+
+      if (!assignment) {
+        throw new ForbiddenException('You are not assigned to this property');
+      }
+    }
   }
 }

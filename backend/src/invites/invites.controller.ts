@@ -8,7 +8,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { InvitesService } from './invites.service';
-import { CreateInviteDto } from './dto';
+import { CreateInviteDto, InviteTenantDto } from './dto';
 import { CurrentUser, Public } from '../common/decorators';
 
 @Controller('invites')
@@ -20,6 +20,11 @@ export class InvitesController {
     return this.invitesService.create(dto, userId);
   }
 
+  @Post('tenant')
+  async inviteTenant(@Body() dto: InviteTenantDto, @CurrentUser('id') userId: string) {
+    return this.invitesService.inviteTenant(dto, userId);
+  }
+
   @Public()
   @Get('token/:token')
   async findByToken(@Param('token') token: string) {
@@ -28,6 +33,11 @@ export class InvitesController {
 
   @Post('token/:token/accept')
   async accept(@Param('token') token: string, @CurrentUser('id') userId: string) {
+    return this.invitesService.accept(token, userId);
+  }
+
+  @Post('tenant/:token/accept')
+  async acceptTenantInvite(@Param('token') token: string, @CurrentUser('id') userId: string) {
     return this.invitesService.accept(token, userId);
   }
 

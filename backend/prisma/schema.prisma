@@ -188,6 +188,9 @@ model Invite {
   consumedAt     DateTime?
   createdAt      DateTime  @default(now())
 
+  /// Lease terms for tenant room invites (set by POST /invites/tenant). Used when the invite is accepted.
+  tenantInvitePayload Json?
+
   // Relations
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   property     Property?    @relation(fields: [propertyId], references: [id], onDelete: Cascade)

@@ -8,6 +8,7 @@ import { OrganizationsModule } from './organizations';
 import { InvitesModule } from './invites';
 import { PropertiesModule } from './properties';
 import { RoomsModule } from './rooms';
+import { TenanciesModule } from './tenancies';
 import { AppController } from './app.controller';
 
 @Module({
@@ -23,6 +24,7 @@ import { AppController } from './app.controller';
     InvitesModule,
     PropertiesModule,
     RoomsModule,
+    TenanciesModule,
   ],
   controllers: [AppController],
   providers: [
