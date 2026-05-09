@@ -32,6 +32,58 @@ async function main() {
   });
   console.log('Created organization:', demoOrg.name);
 
+  const flowTestPassword = await bcrypt.hash('12345678', 12);
+
+  const flowSuperAdmin = await prisma.user.upsert({
+    where: { email: 'sadmin@t360.com' },
+    update: {
+      passwordHash: flowTestPassword,
+      fullName: 'Flow Super Admin',
+      isVerified: true,
+      isSuperAdmin: true,
+    },
+    create: {
+      email: 'sadmin@t360.com',
+      passwordHash: flowTestPassword,
+      fullName: 'Flow Super Admin',
+      isVerified: true,
+      isSuperAdmin: true,
+    },
+  });
+  console.log('Flow super admin:', flowSuperAdmin.email);
+
+  const flowOwner = await prisma.user.upsert({
+    where: { email: 'po@t360.com' },
+    update: {
+      passwordHash: flowTestPassword,
+      fullName: 'Flow Property Owner',
+      isVerified: true,
+      isSuperAdmin: false,
+    },
+    create: {
+      email: 'po@t360.com',
+      passwordHash: flowTestPassword,
+      fullName: 'Flow Property Owner',
+      isVerified: true,
+    },
+  });
+
+  await prisma.organizationMember.upsert({
+    where: {
+      organizationId_userId: {
+        organizationId: demoOrg.id,
+        userId: flowOwner.id,
+      },
+    },
+    update: { role: Role.PROPERTY_OWNER },
+    create: {
+      organizationId: demoOrg.id,
+      userId: flowOwner.id,
+      role: Role.PROPERTY_OWNER,
+    },
+  });
+  console.log('Flow property owner:', flowOwner.email, '(Demo Property Management)');
+
   const ownerPassword = await bcrypt.hash('owner123456', 12);
   const propertyOwner = await prisma.user.upsert({
     where: { email: 'owner@demo.com' },
@@ -228,6 +280,8 @@ async function main() {
   console.log('\n✅ Seed completed!');
   console.log('\nDemo accounts:');
   console.log('  Super Admin: admin@tenancy360.com / admin123456');
+  console.log('  Flow SA:     sadmin@t360.com / 12345678');
+  console.log('  Flow owner:  po@t360.com / 12345678');
   console.log('  Owner:       owner@demo.com / owner123456');
   console.log('  Tenant:      tenant@demo.com / tenant123456');
   console.log('  Agent:       agent@demo.com / agent123456');
