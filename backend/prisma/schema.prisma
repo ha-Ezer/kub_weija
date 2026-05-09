@@ -79,6 +79,14 @@ enum AuditAction {
   CREATE
   UPDATE
   DELETE
+  LOGIN
+  LOGOUT
+  FAILED_LOGIN
+  PASSWORD_CHANGE
+  INVITE
+  ACCEPT_INVITE
+  PAYMENT
+  STATUS_CHANGE
 }
 
 // ============================================================
@@ -504,23 +512,26 @@ model PropertyAnnouncement {
 // ============================================================
 
 model AuditLog {
-  id            String      @id @default(uuid())
-  userId        String?
-  userEmail     String
-  action        AuditAction
-  entityType    String // 'room', 'tenancy', 'property', etc.
-  entityId      String?
-  previousState Json?
-  newState      Json?
-  ipAddress     String?
-  userAgent     String?
-  createdAt     DateTime    @default(now())
+  id             String      @id @default(uuid())
+  userId         String?
+  userEmail      String
+  action         AuditAction
+  entityType     String // 'room', 'tenancy', 'property', etc.
+  entityId       String?
+  organizationId String?
+  previousState  Json?
+  newState       Json?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime    @default(now())
 
   // Relations
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([entityType, entityId])
   @@index([userId])
+  @@index([organizationId])
   @@index([createdAt])
   @@map("audit_logs")
 }

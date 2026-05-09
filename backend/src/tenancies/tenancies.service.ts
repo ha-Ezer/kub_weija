@@ -17,6 +17,7 @@ import {
   TenancyQueryDto,
 } from './dto';
 import { NotificationsService } from '../notifications';
+import { AuditService } from '../audit';
 
 @Injectable()
 export class TenanciesService {
@@ -25,6 +26,7 @@ export class TenanciesService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private auditService: AuditService,
   ) {}
 
   async create(dto: CreateTenancyDto, userId: string) {
@@ -251,7 +253,9 @@ export class TenanciesService {
 
     await this.verifyPropertyAccess(tenancy.room.propertyId, userId);
 
+    const previousBalance = Number(tenancy.totalDue) - Number(tenancy.totalPaid);
     const newTotalPaid = Number(tenancy.totalPaid) + dto.amount;
+    const newBalance = Number(tenancy.totalDue) - newTotalPaid;
     const paymentLine = `[Payment ${new Date().toISOString()}] ${dto.amount} - ${dto.reference ?? 'No ref'}${dto.notes ? ` - ${dto.notes}` : ''}`;
 
     const updated = await this.prisma.tenancy.update({
@@ -265,6 +269,29 @@ export class TenanciesService {
         tenant: { select: { id: true, fullName: true, email: true } },
       },
     });
+
+    const [actor, property] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      }),
+      this.prisma.property.findUnique({
+        where: { id: tenancy.room.propertyId },
+        select: { organizationId: true },
+      }),
+    ]);
+
+    void this.auditService
+      .logPayment(
+        userId,
+        actor?.email ?? 'unknown',
+        tenancyId,
+        dto.amount,
+        previousBalance,
+        newBalance,
+        property?.organizationId,
+      )
+      .catch(() => {});
 
     return this.enrichTenancy(updated);
   }

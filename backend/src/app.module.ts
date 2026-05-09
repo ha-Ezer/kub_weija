@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma';
+import { AuditModule } from './audit';
 import { AuthModule, JwtAuthGuard } from './auth';
 import { UsersModule } from './users';
 import { OrganizationsModule } from './organizations';
@@ -22,6 +23,7 @@ import { AppController } from './app.controller';
       envFilePath: ['.env.local', '.env'],
     }),
     PrismaModule,
+    AuditModule,
     AuthModule,
     UsersModule,
     OrganizationsModule,

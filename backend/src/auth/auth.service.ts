@@ -10,9 +10,10 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma';
 import { InvitesService } from '../invites/invites.service';
+import { AuditService } from '../audit';
 import { RegisterDto, LoginDto, ChangePasswordDto, RegisterTenantDto } from './dto';
 import { JwtPayload } from './strategies/jwt.strategy';
-import { Role } from '@prisma/client';
+import { Role, AuditAction } from '@prisma/client';
 
 const SALT_ROUNDS = 12;
 
@@ -30,6 +31,7 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     private invitesService: InvitesService,
+    private auditService: AuditService,
   ) {}
 
   async registerWithInvite(dto: RegisterDto, inviteToken: string) {
@@ -92,20 +94,33 @@ export class AuthService {
     });
 
     if (!user || !user.passwordHash) {
+      void this.auditService
+        .logAuth(AuditAction.FAILED_LOGIN, undefined, dto.email.toLowerCase())
+        .catch(() => {});
       throw new UnauthorizedException('Invalid email or password');
     }
 
     if (user.deletedAt) {
+      void this.auditService
+        .logAuth(AuditAction.FAILED_LOGIN, user.id, user.email)
+        .catch(() => {});
       throw new UnauthorizedException('Account has been deactivated');
     }
 
     const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
 
     if (!isPasswordValid) {
+      void this.auditService
+        .logAuth(AuditAction.FAILED_LOGIN, user.id, user.email)
+        .catch(() => {});
       throw new UnauthorizedException('Invalid email or password');
     }
 
     const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
+
+    void this.auditService
+      .logAuth(AuditAction.LOGIN, user.id, user.email)
+      .catch(() => {});
 
     return {
       user: {
@@ -203,6 +218,10 @@ export class AuthService {
       where: { userId },
     });
 
+    void this.auditService
+      .logAuth(AuditAction.PASSWORD_CHANGE, userId, user.email)
+      .catch(() => {});
+
     return { message: 'Password changed successfully' };
   }
 
@@ -244,10 +263,17 @@ export class AuthService {
     }
 
     if (user.deletedAt) {
+      void this.auditService
+        .logAuth(AuditAction.FAILED_LOGIN, user.id, user.email)
+        .catch(() => {});
       throw new UnauthorizedException('Account has been deactivated');
     }
 
     const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
+
+    void this.auditService
+      .logAuth(AuditAction.LOGIN, user.id, user.email, { provider: 'google' })
+      .catch(() => {});
 
     return {
       user: {
