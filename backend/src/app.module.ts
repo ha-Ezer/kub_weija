@@ -12,6 +12,7 @@ import { TenanciesModule } from './tenancies';
 import { TicketsModule } from './tickets';
 import { UploadsModule } from './uploads';
 import { NotificationsModule } from './notifications';
+import { AnnouncementsModule } from './announcements';
 import { AppController } from './app.controller';
 
 @Module({
@@ -31,6 +32,7 @@ import { AppController } from './app.controller';
     TicketsModule,
     UploadsModule,
     NotificationsModule,
+    AnnouncementsModule,
   ],
   controllers: [AppController],
   providers: [

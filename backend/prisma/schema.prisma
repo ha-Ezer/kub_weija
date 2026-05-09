@@ -131,6 +131,7 @@ model User {
   notifications            Notification[]
   auditLogs                AuditLog[]
   announcementsSent        Announcement[]
+  announcementReads        AnnouncementRead[]
   propertyManagerRoles     PropertyManager[]
   propertyManagersInvited  PropertyManager[]     @relation("PropertyManagerInvitedBy")
   vacancyAdsAsAgent        VacancyAd[]
@@ -449,21 +450,40 @@ model Notification {
 }
 
 model Announcement {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   organizationId String
   senderId       String
   subject        String
   body           String
-  targetRoles    Role[]   @default([])
-  sentAt         DateTime @default(now())
-  createdAt      DateTime @default(now())
+  targetRoles    Role[]    @default([])
+  sentAt         DateTime  @default(now())
+  publishAt      DateTime  @default(now())
+  expiresAt      DateTime?
+  attachments    String[]  @default([])
+  isPublished    Boolean   @default(true)
+  createdAt      DateTime  @default(now())
 
   // Relations
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   sender       User                   @relation(fields: [senderId], references: [id])
   properties   PropertyAnnouncement[]
+  reads        AnnouncementRead[]
 
   @@map("announcements")
+}
+
+model AnnouncementRead {
+  id             String   @id @default(uuid())
+  announcementId String
+  userId         String
+  readAt         DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_reads")
 }
 
 model PropertyAnnouncement {

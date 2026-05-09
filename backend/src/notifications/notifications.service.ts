@@ -12,6 +12,8 @@ import {
 import { inviteTemplate } from './templates/invite.template';
 import { ticketCreatedTemplate, ticketUpdatedTemplate } from './templates/ticket.template';
 import { tenancyExpiringTemplate } from './templates/tenancy.template';
+import { baseTemplate } from './templates/base.template';
+import { escapeHtml } from './templates/escape';
 
 type InAppNotificationInput = {
   userId: string;
@@ -119,6 +121,41 @@ export class NotificationsService {
       data: { readAt: new Date() },
     });
     return { message: 'All notifications marked as read' };
+  }
+
+  async notifyAnnouncementRecipient(params: {
+    userId: string;
+    subject: string;
+    bodySnippet: string;
+    announcementId: string;
+  }): Promise<void> {
+    const link = `${this.frontendUrl}/announcements/${params.announcementId}`;
+    const truncated =
+      params.bodySnippet.length > 500
+        ? `${params.bodySnippet.slice(0, 500)}…`
+        : params.bodySnippet;
+
+    const safeSubject = escapeHtml(params.subject);
+    const safeTruncated = escapeHtml(truncated);
+    const safeLink = escapeHtml(link);
+
+    const html = baseTemplate(`
+      <h2>${safeSubject}</h2>
+      <p style="white-space: pre-wrap;">${safeTruncated}</p>
+      <p style="text-align: center;">
+        <a href="${safeLink}" class="button">View announcement</a>
+      </p>
+    `);
+
+    await this.createInAppAndOptionalEmail({
+      userId: params.userId,
+      type: NotificationType.ANNOUNCEMENT,
+      title: params.subject,
+      body: params.bodySnippet.slice(0, 2000),
+      data: { announcementId: params.announcementId, linkUrl: link },
+      sendEmail: true,
+      emailHtml: html,
+    });
   }
 
   async onInviteDispatched(options: {
