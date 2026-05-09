@@ -11,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { PropertiesPage } from './pages/PropertiesPage';
 import { PropertyDetailPage } from './pages/PropertyDetailPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
+import { TicketsPage } from './pages/TicketsPage';
 import { VacanciesBrowsePage } from './pages/VacanciesBrowsePage';
 import { VacancyDetailPage } from './pages/VacancyDetailPage';
 import { InvitePage } from './pages/InvitePage';
@@ -59,7 +60,7 @@ export default function App() {
           path="tenants"
           element={<ComingSoonPage title="Tenants" workUnits="WU-011 Tenancies, WU-012 Tenant invitation" />}
         />
-        <Route path="tickets" element={<ComingSoonPage title="Tickets" workUnits="WU-013 Tickets, WU-028 Kanban" />} />
+        <Route path="tickets" element={<TicketsPage />} />
         <Route path="bids" element={<AgentBidsPage />} />
         <Route path="my-tenancy" element={<ComingSoonPage title="My tenancy" workUnits="WU-011 tenant APIs" />} />
         <Route path="settings" element={<ComingSoonPage title="Settings" workUnits="WU-030" />} />

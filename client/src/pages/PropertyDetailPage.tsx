@@ -206,9 +206,15 @@ export function PropertyDetailPage() {
       ) : null}
 
       {tab === 'tickets' ? (
-        <Card className="flex flex-col items-center gap-2 border-slate-800/80 p-8 text-center text-sm text-slate-400">
+        <Card className="flex flex-col items-center gap-3 border-slate-800/80 p-8 text-center text-sm text-slate-400">
           <Ticket className="h-8 w-8 text-slate-600" />
-          Maintenance tickets and kanban are in <strong className="text-slate-300">WU-013 / WU-028</strong>.
+          <p>
+            Open the property-scoped{' '}
+            <Link to={`/tickets?property=${property.id}`} className="font-medium text-cyan-400 hover:text-cyan-300">
+              maintenance board
+            </Link>{' '}
+            to move tickets across columns.
+          </p>
         </Card>
       ) : null}
 

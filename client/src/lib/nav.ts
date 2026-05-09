@@ -53,6 +53,7 @@ export function getMainNav(role: string): NavItem[] {
         { to: '/rooms', label: 'Room ledger', icon: DoorOpen },
         { to: '/tenants', label: 'Tenants', icon: Users },
         { to: '/tickets', label: 'Tickets', icon: Ticket },
+        { to: '/vacancies', label: 'Vacancies', icon: Megaphone },
         audit,
       ];
     case 'REAL_ESTATE_AGENT':

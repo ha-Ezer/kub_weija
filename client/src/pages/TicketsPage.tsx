@@ -1,0 +1,311 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { fetchOrganizations } from '../services/organizations';
+import { fetchProperties } from '../services/properties';
+import {
+  fetchTicketsGrouped,
+  fetchMyTickets,
+  patchTicketStatus,
+  type TicketKanbanRow,
+  type TicketStatus,
+} from '../services/tickets';
+import { resolveAppRole } from '../lib/nav';
+import { Card } from '../components/ui/Card';
+import { formatDisplayDate } from '../lib/format';
+import type { OrganizationSummary, PropertySummary } from '../types';
+
+const COLUMNS: { key: TicketStatus; label: string }[] = [
+  { key: 'NEW', label: 'New' },
+  { key: 'IN_PROGRESS', label: 'In progress' },
+  { key: 'BLOCKED', label: 'Blocked' },
+  { key: 'IN_REVIEW', label: 'In review' },
+  { key: 'DONE', label: 'Done' },
+];
+
+function priorityClass(p: string) {
+  if (p === 'URGENT') return 'text-rose-300 bg-rose-500/15 ring-rose-500/25';
+  if (p === 'HIGH') return 'text-amber-200 bg-amber-500/15 ring-amber-500/25';
+  if (p === 'MEDIUM') return 'text-slate-200 bg-slate-500/15 ring-slate-500/25';
+  return 'text-slate-400 bg-slate-800/40 ring-slate-600/25';
+}
+
+function KanbanCard({
+  ticket,
+  canMove,
+  onStatusChange,
+  busy,
+}: {
+  ticket: TicketKanbanRow;
+  canMove: boolean;
+  onStatusChange: (id: string, status: TicketStatus) => void;
+  busy: boolean;
+}) {
+  const tenant = ticket.tenancy?.tenant?.fullName;
+
+  return (
+    <Card className="border-slate-800/90 p-3 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium leading-snug text-white">{ticket.title}</p>
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ring-1 ${priorityClass(ticket.priority)}`}
+        >
+          {ticket.priority}
+        </span>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">
+        Room {ticket.room.roomNumber}
+        {tenant ? ` · ${tenant}` : ''}
+      </p>
+      <p className="mt-1 text-[10px] text-slate-600">{formatDisplayDate(ticket.createdAt)}</p>
+      {ticket._count.comments > 0 ? (
+        <p className="mt-1 text-[10px] text-cyan-500/80">{ticket._count.comments} comment(s)</p>
+      ) : null}
+      {canMove ? (
+        <select
+          className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none ring-cyan-500/20 focus:ring-2"
+          value={ticket.status}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onStatusChange(ticket.id, e.target.value as TicketStatus)}
+          disabled={busy}
+        >
+          {COLUMNS.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </Card>
+  );
+}
+
+function TenantTicketsView() {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['tickets-my'],
+    queryFn: fetchMyTickets,
+  });
+
+  if (isLoading) return <div className="py-16 text-center text-sm text-slate-500">Loading your tickets…</div>;
+  if (error) {
+    return (
+      <Card className="border-red-900/40 bg-red-950/20 p-6 text-sm text-red-200">
+        {error instanceof Error ? error.message : 'Could not load tickets'}
+      </Card>
+    );
+  }
+  if (!data?.length) {
+    return (
+      <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
+        You have no maintenance requests yet.
+      </Card>
+    );
+  }
+
+  return (
+    <ul className="space-y-3">
+      {data.map((t) => (
+        <li key={t.id}>
+          <Card className="border-slate-800/80 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-medium text-white">{t.title}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {t.room.property.name} · Room {t.room.roomNumber}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600">Opened {formatDisplayDate(t.createdAt)}</p>
+              </div>
+              <div className="flex flex-col items-end gap-1">
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300 ring-1 ring-slate-600/40">
+                  {t.status.replace(/_/g, ' ')}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ring-1 ${priorityClass(t.priority)}`}
+                >
+                  {t.priority}
+                </span>
+              </div>
+            </div>
+            {t._count.comments > 0 ? (
+              <p className="mt-3 text-xs text-slate-500">{t._count.comments} comment(s)</p>
+            ) : null}
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ManagerKanban() {
+  const [searchParams] = useSearchParams();
+  const queryPropertyId = searchParams.get('property');
+  const toast = useToast();
+  const qc = useQueryClient();
+
+  const [orgs, setOrgs] = useState<OrganizationSummary[]>([]);
+  const [selectedOrgId, setSelectedOrgId] = useState('');
+  const [selectedPropertyId, setSelectedPropertyId] = useState('');
+  const [movingId, setMovingId] = useState<string | null>(null);
+
+  const loadOrgs = useCallback(async () => {
+    const list = await fetchOrganizations();
+    setOrgs(list);
+    setSelectedOrgId((prev) => {
+      if (prev && list.some((o) => o.id === prev)) return prev;
+      return list[0]?.id ?? '';
+    });
+  }, []);
+
+  useEffect(() => {
+    void loadOrgs().catch((e) => toast.push(e instanceof Error ? e.message : 'Failed to load organizations', 'error'));
+  }, [loadOrgs, toast]);
+
+  const { data: properties = [], isLoading: propsLoading } = useQuery({
+    queryKey: ['properties', selectedOrgId],
+    queryFn: () => fetchProperties({ organizationId: selectedOrgId, limit: 200 }),
+    enabled: Boolean(selectedOrgId),
+  });
+
+  useEffect(() => {
+    if (!queryPropertyId || !properties.length) return;
+    const match = properties.some((p) => p.id === queryPropertyId);
+    if (match) setSelectedPropertyId(queryPropertyId);
+  }, [queryPropertyId, properties]);
+
+  useEffect(() => {
+    if (!selectedOrgId) {
+      setSelectedPropertyId('');
+      return;
+    }
+    if (queryPropertyId && properties.some((p) => p.id === queryPropertyId)) return;
+    setSelectedPropertyId((prev) => {
+      if (prev && properties.some((p) => p.id === prev)) return prev;
+      return properties[0]?.id ?? '';
+    });
+  }, [selectedOrgId, properties, queryPropertyId]);
+
+  const { data: grouped, isLoading: boardLoading, error: boardError } = useQuery({
+    queryKey: ['tickets-grouped', selectedPropertyId],
+    queryFn: () => fetchTicketsGrouped(selectedPropertyId),
+    enabled: Boolean(selectedPropertyId),
+  });
+
+  const totalOpen = useMemo(() => {
+    if (!grouped) return 0;
+    return COLUMNS.reduce((acc, c) => acc + (grouped[c.key]?.length ?? 0), 0);
+  }, [grouped]);
+
+  async function onStatusChange(id: string, status: TicketStatus) {
+    if (!selectedPropertyId) return;
+    setMovingId(id);
+    try {
+      await patchTicketStatus(id, status);
+      await qc.invalidateQueries({ queryKey: ['tickets-grouped', selectedPropertyId] });
+      toast.push('Status updated', 'success');
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : 'Update failed', 'error');
+    } finally {
+      setMovingId(null);
+    }
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+        <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+          Organization
+          <select
+            value={selectedOrgId}
+            onChange={(e) => setSelectedOrgId(e.target.value)}
+            className="rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 py-2.5 text-sm font-normal text-slate-100 outline-none ring-cyan-500/30 focus:ring-2"
+          >
+            {orgs.length === 0 ? <option value="">No organizations</option> : null}
+            {orgs.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+          Property
+          <select
+            value={selectedPropertyId}
+            onChange={(e) => setSelectedPropertyId(e.target.value)}
+            disabled={!selectedOrgId || propsLoading}
+            className="rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 py-2.5 text-sm font-normal text-slate-100 outline-none ring-cyan-500/30 focus:ring-2 disabled:opacity-50"
+          >
+            {!selectedOrgId || properties.length === 0 ? <option value="">Select organization first</option> : null}
+            {properties.map((p: PropertySummary) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {!selectedPropertyId ? (
+        <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">Choose a property to load the board.</Card>
+      ) : boardLoading ? (
+        <div className="py-16 text-center text-sm text-slate-500">Loading board…</div>
+      ) : boardError ? (
+        <Card className="border-red-900/40 bg-red-950/20 p-6 text-sm text-red-200">
+          {boardError instanceof Error ? boardError.message : 'Could not load board'}
+        </Card>
+      ) : (
+        <>
+          <p className="text-xs text-slate-500">
+            {totalOpen} ticket{totalOpen === 1 ? '' : 's'} · drag-and-drop can follow; use the status control on each card for now.
+          </p>
+          <div className="flex gap-4 overflow-x-auto pb-2 pt-1">
+            {COLUMNS.map((col) => (
+              <div key={col.key} className="w-72 shrink-0">
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <span>{col.label}</span>
+                  <span className="rounded-md bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    {grouped?.[col.key]?.length ?? 0}
+                  </span>
+                </div>
+                <div className="flex min-h-[12rem] flex-col gap-2 rounded-xl border border-slate-800/60 bg-slate-950/40 p-2">
+                  {(grouped?.[col.key] ?? []).map((ticket) => (
+                    <KanbanCard
+                      key={ticket.id}
+                      ticket={ticket}
+                      canMove
+                      onStatusChange={onStatusChange}
+                      busy={movingId === ticket.id}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function TicketsPage() {
+  const { user } = useAuth();
+  const role = resolveAppRole(user);
+  const isTenant = role === 'TENANT';
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Tickets</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-400">
+          {isTenant
+            ? 'Maintenance requests for rooms you lease.'
+            : 'Kanban view by property — move work across New → Done.'}
+        </p>
+      </div>
+
+      {isTenant ? <TenantTicketsView /> : <ManagerKanban />}
+    </div>
+  );
+}
