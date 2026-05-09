@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma';
 import { Role, TenancyStatus, Prisma } from '@prisma/client';
 import { CreateInviteDto, InviteTenantDto } from './dto';
 import { randomBytes } from 'crypto';
+import { NotificationsService } from '../notifications';
 
 type TenantInvitePayload = {
   startDate: string;
@@ -23,7 +24,10 @@ const INVITE_EXPIRY_DAYS = 7;
 
 @Injectable()
 export class InvitesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async create(dto: CreateInviteDto, inviterId: string) {
     await this.verifyInviterPermission(dto.organizationId, inviterId, dto.role);
@@ -91,6 +95,21 @@ export class InvitesService {
         property: { select: { name: true } },
         room: { select: { roomNumber: true } },
         inviter: { select: { fullName: true, email: true } },
+      },
+    });
+
+    await this.notificationsService.onInviteDispatched({
+      inviterId,
+      invite: {
+        id: invite.id,
+        email: invite.email,
+        token: invite.token,
+        role: String(invite.role),
+        expiresAt: invite.expiresAt,
+        organization: invite.organization,
+        property: invite.property,
+        room: invite.room,
+        inviter: invite.inviter,
       },
     });
 
@@ -208,6 +227,21 @@ export class InvitesService {
         property: { select: { name: true } },
         room: { select: { roomNumber: true } },
         inviter: { select: { fullName: true, email: true } },
+      },
+    });
+
+    await this.notificationsService.onInviteDispatched({
+      inviterId,
+      invite: {
+        id: invite.id,
+        email: invite.email,
+        token: invite.token,
+        role: String(invite.role),
+        expiresAt: invite.expiresAt,
+        organization: invite.organization,
+        property: invite.property,
+        room: invite.room,
+        inviter: invite.inviter,
       },
     });
 

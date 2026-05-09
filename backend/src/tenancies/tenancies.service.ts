@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  Logger,
 } from '@nestjs/common';
 import { Prisma, TenancyStatus } from '@prisma/client';
 import { PrismaService } from '../prisma';
@@ -15,10 +16,16 @@ import {
   AddDocumentDto,
   TenancyQueryDto,
 } from './dto';
+import { NotificationsService } from '../notifications';
 
 @Injectable()
 export class TenanciesService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(TenanciesService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async create(dto: CreateTenancyDto, userId: string) {
     const room = await this.prisma.room.findUnique({
@@ -372,6 +379,7 @@ export class TenanciesService {
       where: { tenantId: userId },
       orderBy: { startDate: 'desc' },
       include: {
+        tenant: { select: { fullName: true, email: true } },
         room: {
           select: {
             id: true,
@@ -391,7 +399,32 @@ export class TenanciesService {
       },
     });
 
-    return tenancies.map((t) => this.enrichTenancy(t));
+    return tenancies.map((t) => {
+      const enriched = this.enrichTenancy(t);
+
+      if (
+        t.status === TenancyStatus.ACTIVE &&
+        enriched.daysRemaining !== null &&
+        enriched.daysRemaining <= 30 &&
+        enriched.daysRemaining >= 0
+      ) {
+        const tenantName =
+          t.tenant.fullName?.trim() || t.tenant.email || 'Tenant';
+        void this.notificationsService
+          .notifyTenancyExpiringIfNeeded({
+            tenancyId: t.id,
+            tenantId: userId,
+            tenantName,
+            roomNumber: t.room.roomNumber,
+            propertyName: t.room.property.name,
+            endDate: t.endDate,
+            daysRemaining: enriched.daysRemaining,
+          })
+          .catch((err) => this.logger.error(err));
+      }
+
+      return enriched;
+    });
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

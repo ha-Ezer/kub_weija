@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma';
 import {
@@ -12,6 +13,7 @@ import {
   TenancyStatus,
 } from '@prisma/client';
 import { CreateTicketDto, UpdateTicketDto, TicketQueryDto, CreateCommentDto } from './dto';
+import { NotificationsService } from '../notifications';
 
 type RoomForTicketAccess = {
   id: string;
@@ -22,7 +24,12 @@ type RoomForTicketAccess = {
 
 @Injectable()
 export class TicketsService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(TicketsService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async create(dto: CreateTicketDto, userId: string) {
     const room = await this.prisma.room.findUnique({
@@ -58,13 +65,38 @@ export class TicketsService {
         room: {
           select: {
             roomNumber: true,
-            property: { select: { id: true, name: true } },
+            property: { select: { id: true, name: true, organizationId: true } },
           },
         },
         createdBy: { select: { id: true, fullName: true, email: true } },
         _count: { select: { comments: true } },
       },
     });
+
+    const creator = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { fullName: true, email: true },
+    });
+    const createdByLabel =
+      creator?.fullName?.trim() || creator?.email || 'Someone';
+
+    void this.notificationsService
+      .notifyTicketCreated({
+        ticket: {
+          id: ticket.id,
+          title: ticket.title,
+          description: ticket.description,
+          room: {
+            roomNumber: ticket.room.roomNumber,
+            property: ticket.room.property,
+          },
+        },
+        createdById: userId,
+        createdByLabel,
+        roomId: dto.roomId,
+        propertyId: room.propertyId,
+      })
+      .catch((err) => this.logger.error(err));
 
     return ticket;
   }
@@ -294,11 +326,55 @@ export class TicketsService {
       where: { id: ticketId },
       data: patch,
       include: {
-        room: { select: { roomNumber: true } },
-        createdBy: { select: { id: true, fullName: true } },
+        room: {
+          select: {
+            roomNumber: true,
+            property: { select: { name: true, id: true, organizationId: true } },
+          },
+        },
+        createdBy: { select: { id: true, fullName: true, email: true } },
         _count: { select: { comments: true } },
       },
     });
+
+    const attachmentsChanged =
+      dto.attachments !== undefined &&
+      JSON.stringify([...dto.attachments].sort()) !==
+        JSON.stringify([...ticket.attachments].sort());
+
+    const meaningful =
+      (dto.status !== undefined && dto.status !== ticket.status) ||
+      (dto.title !== undefined && dto.title !== ticket.title) ||
+      (dto.description !== undefined && dto.description !== ticket.description) ||
+      (dto.priority !== undefined && dto.priority !== ticket.priority) ||
+      attachmentsChanged;
+
+    if (meaningful) {
+      const actor = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { fullName: true, email: true },
+      });
+      const updatedByLabel =
+        actor?.fullName?.trim() || actor?.email || 'Someone';
+
+      void this.notificationsService
+        .notifyTicketUpdated({
+          ticket: {
+            id: updated.id,
+            title: updated.title,
+            status: updated.status,
+            room: {
+              roomNumber: updated.room.roomNumber,
+              property: { name: updated.room.property.name },
+            },
+          },
+          updatedById: userId,
+          updatedByLabel,
+          roomId: updated.roomId,
+          propertyId: ticket.room.propertyId,
+        })
+        .catch((err) => this.logger.error(err));
+    }
 
     return updated;
   }
