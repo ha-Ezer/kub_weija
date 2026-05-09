@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { PrismaModule } from './prisma';
 import { AppController } from './app.controller';
 
 @Module({
@@ -8,6 +9,7 @@ import { AppController } from './app.controller';
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
     }),
+    PrismaModule,
   ],
   controllers: [AppController],
   providers: [],
