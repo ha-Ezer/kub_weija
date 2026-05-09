@@ -10,7 +10,9 @@ export type MyTenancyRow = {
   balance?: number;
   daysRemaining?: number | null;
   room?: {
+    id: string;
     roomNumber: string;
+    propertyId?: string;
     property?: { name: string };
   };
 };

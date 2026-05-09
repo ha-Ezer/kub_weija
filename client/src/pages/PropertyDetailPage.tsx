@@ -12,6 +12,7 @@ import { Button } from '../components/ui/Button';
 import { StatCard } from '../components/StatCard';
 import { formatDisplayDate, formatGhc } from '../lib/format';
 import { RoomFormModal } from '../components/RoomFormModal';
+import { CreateTicketModal } from '../components/CreateTicketModal';
 
 type Tab = 'rooms' | 'tenants' | 'tickets' | 'managers';
 
@@ -35,6 +36,7 @@ export function PropertyDetailPage() {
   const [loading, setLoading] = useState(true);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [editRoom, setEditRoom] = useState<Room | null>(null);
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -105,6 +107,10 @@ export function PropertyDetailPage() {
           <Button variant="secondary" className="gap-2" type="button" disabled title="Property settings — coming soon">
             <Settings className="h-4 w-4" />
             Settings
+          </Button>
+          <Button variant="secondary" className="gap-2" type="button" onClick={() => setTicketModalOpen(true)}>
+            <Ticket className="h-4 w-4" />
+            New ticket
           </Button>
           <Button
             variant="primary"
@@ -256,6 +262,13 @@ export function PropertyDetailPage() {
           toast.push('Saved', 'success');
           void load();
         }}
+      />
+
+      <CreateTicketModal
+        open={ticketModalOpen}
+        onClose={() => setTicketModalOpen(false)}
+        propertyId={property.id}
+        onCreated={() => void load()}
       />
     </div>
   );

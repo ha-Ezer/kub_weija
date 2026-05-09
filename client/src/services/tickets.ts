@@ -106,3 +106,16 @@ export type MyTicketRow = {
 export async function fetchMyTickets(): Promise<MyTicketRow[]> {
   return apiJson<MyTicketRow[]>('/tickets/my');
 }
+
+export async function createTicket(body: {
+  roomId: string;
+  title: string;
+  description?: string;
+  priority?: TicketPriority;
+}): Promise<{ id: string }> {
+  const created = await apiJson<{ id: string }>('/tickets', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return created;
+}

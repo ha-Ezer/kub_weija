@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { fetchOrganizations } from '../services/organizations';
 import { fetchProperties } from '../services/properties';
+import { fetchMyTenancies } from '../services/tenancies';
 import {
   fetchTicketsGrouped,
   fetchMyTickets,
@@ -16,7 +17,9 @@ import {
 } from '../services/tickets';
 import { resolveAppRole } from '../lib/nav';
 import { Card } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
 import { TicketDetailModal } from '../components/TicketDetailModal';
+import { CreateTicketModal } from '../components/CreateTicketModal';
 import { formatDisplayDate } from '../lib/format';
 import type { OrganizationSummary, PropertySummary } from '../types';
 
@@ -112,73 +115,101 @@ function KanbanCard({
 }
 
 function TenantTicketsView({ onOpenTicket }: { onOpenTicket: (id: string) => void }) {
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const { data: tenancies } = useQuery({
+    queryKey: ['tenancies-my'],
+    queryFn: fetchMyTenancies,
+  });
+
+  const tenantRoomOptions = useMemo(() => {
+    if (!tenancies) return [];
+    return tenancies
+      .filter((t) => String(t.status).toUpperCase() === 'ACTIVE' && t.room?.id)
+      .map((t) => ({
+        id: t.room!.id,
+        label: `${t.room!.property?.name ?? 'Property'} · Room ${t.room!.roomNumber}`,
+      }));
+  }, [tenancies]);
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['tickets-my'],
     queryFn: fetchMyTickets,
   });
 
-  if (isLoading) return <div className="py-16 text-center text-sm text-slate-500">Loading your tickets…</div>;
-  if (error) {
-    return (
-      <Card className="border-red-900/40 bg-red-950/20 p-6 text-sm text-red-200">
-        {error instanceof Error ? error.message : 'Could not load tickets'}
-      </Card>
-    );
-  }
-  if (!data?.length) {
-    return (
-      <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
-        You have no maintenance requests yet.
-      </Card>
-    );
-  }
-
   return (
-    <ul className="space-y-3">
-      {data.map((t) => (
-        <li key={t.id}>
-          <div
-            role="button"
-            tabIndex={0}
-            className="cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50"
-            onClick={() => onOpenTicket(t.id)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onOpenTicket(t.id);
-              }
-            }}
-          >
-            <Card className="border-slate-800/80 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium text-white">{t.title}</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {t.room.property.name} · Room {t.room.roomNumber}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-600">Opened {formatDisplayDate(t.createdAt)}</p>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300 ring-1 ring-slate-600/40">
-                    {t.status.replace(/_/g, ' ')}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ring-1 ${priorityClass(t.priority)}`}
-                  >
-                    {t.priority}
-                  </span>
-                </div>
+    <>
+      <div className="flex justify-end">
+        <Button variant="secondary" type="button" className="text-sm" onClick={() => setCreateOpen(true)}>
+          Report maintenance
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="py-16 text-center text-sm text-slate-500">Loading your tickets…</div>
+      ) : error ? (
+        <Card className="border-red-900/40 bg-red-950/20 p-6 text-sm text-red-200">
+          {error instanceof Error ? error.message : 'Could not load tickets'}
+        </Card>
+      ) : !data?.length ? (
+        <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
+          You have no maintenance requests yet.
+        </Card>
+      ) : (
+        <ul className="space-y-3">
+          {data.map((t) => (
+            <li key={t.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                className="cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50"
+                onClick={() => onOpenTicket(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenTicket(t.id);
+                  }
+                }}
+              >
+                <Card className="border-slate-800/80 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-white">{t.title}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {t.room.property.name} · Room {t.room.roomNumber}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-600">Opened {formatDisplayDate(t.createdAt)}</p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300 ring-1 ring-slate-600/40">
+                        {t.status.replace(/_/g, ' ')}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ring-1 ${priorityClass(t.priority)}`}
+                      >
+                        {t.priority}
+                      </span>
+                    </div>
+                  </div>
+                  {t._count.comments > 0 ? (
+                    <p className="mt-3 text-xs text-slate-500">{t._count.comments} comment(s) — click to open</p>
+                  ) : (
+                    <p className="mt-3 text-xs text-slate-600">Click for details</p>
+                  )}
+                </Card>
               </div>
-              {t._count.comments > 0 ? (
-                <p className="mt-3 text-xs text-slate-500">{t._count.comments} comment(s) — click to open</p>
-              ) : (
-                <p className="mt-3 text-xs text-slate-600">Click for details</p>
-              )}
-            </Card>
-          </div>
-        </li>
-      ))}
-    </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <CreateTicketModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        propertyId={null}
+        roomOptions={tenantRoomOptions}
+      />
+    </>
   );
 }
 
@@ -193,6 +224,7 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
   const [selectedPropertyId, setSelectedPropertyId] = useState('');
   const [movingId, setMovingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<TicketStatus | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     const clear = () => setDragOverCol(null);
@@ -297,6 +329,17 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
             ))}
           </select>
         </label>
+        <div className="flex items-end pb-0.5">
+          <Button
+            variant="primary"
+            type="button"
+            className="whitespace-nowrap"
+            disabled={!selectedPropertyId}
+            onClick={() => setCreateOpen(true)}
+          >
+            New ticket
+          </Button>
+        </div>
       </div>
 
       {!selectedPropertyId ? (
@@ -358,6 +401,12 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
           </div>
         </>
       )}
+
+      <CreateTicketModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        propertyId={selectedPropertyId || null}
+      />
     </>
   );
 }
