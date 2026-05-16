@@ -1,11 +1,55 @@
-import { Controller, Get, Param, Query, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtService } from '@nestjs/jwt';
+import type { Request } from 'express';
 import { PublicService, PublicVacancySort } from './public.service';
 import { Public } from '../common/decorators';
+import { ListingQueryDto } from './dto/listing-query.dto';
+import type { JwtPayload } from '../auth/strategies/jwt.strategy';
 
 @Controller('public')
 @Public()
+@Throttle({ default: { limit: 100, ttl: 60_000 } })
 export class PublicController {
-  constructor(private publicService: PublicService) {}
+  constructor(
+    private publicService: PublicService,
+    private jwtService: JwtService,
+  ) {}
+
+  @Get('listings')
+  async searchListings(@Query() query: ListingQueryDto) {
+    return this.publicService.searchListings(query);
+  }
+
+  @Get('listings/:roomId/full')
+  async getListingFull(@Param('roomId', ParseUUIDPipe) roomId: string, @Req() req: Request) {
+    let userId: string | undefined;
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      try {
+        const token = authHeader.slice(7);
+        const payload = this.jwtService.verify<JwtPayload>(token);
+        userId = payload.sub;
+      } catch {
+        // optional auth: ignore invalid token
+      }
+    }
+
+    const listing = await this.publicService.getListingWithUnlockStatus(roomId, userId);
+    if (!listing) {
+      throw new NotFoundException('Listing not found');
+    }
+    return listing;
+  }
+
+  @Get('listings/:roomId')
+  async getPublicListing(@Param('roomId', ParseUUIDPipe) roomId: string) {
+    const listing = await this.publicService.getPublicListing(roomId);
+    if (!listing) {
+      throw new NotFoundException('Listing not found');
+    }
+    return listing;
+  }
 
   @Get('vacancies/featured')
   async getFeaturedVacancies(@Query('limit') limit?: string) {

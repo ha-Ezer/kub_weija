@@ -93,6 +93,23 @@ export async function patchTicketStatus(ticketId: string, status: TicketStatus):
   });
 }
 
+type TicketsListResponse = {
+  tickets: unknown[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+};
+
+/** Count non-DONE tickets in rooms under the organization (caller must have access). */
+export async function fetchOpenTicketsCountForOrganization(organizationId: string): Promise<number> {
+  const q = new URLSearchParams({
+    organizationId,
+    excludeDone: '1',
+    limit: '1',
+    page: '1',
+  });
+  const res = await apiJson<TicketsListResponse>(`/tickets?${q.toString()}`);
+  return res.pagination.total;
+}
+
 export type MyTicketRow = {
   id: string;
   title: string;
@@ -112,6 +129,7 @@ export async function createTicket(body: {
   title: string;
   description?: string;
   priority?: TicketPriority;
+  attachments?: string[];
 }): Promise<{ id: string }> {
   const created = await apiJson<{ id: string }>('/tickets', {
     method: 'POST',

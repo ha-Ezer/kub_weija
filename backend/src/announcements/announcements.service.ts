@@ -134,13 +134,10 @@ export class AnnouncementsService {
       return this.mapAnnouncementsWithRead(rows);
     }
 
-    const memberships = await this.prisma.organizationMember.findMany({
+    const tenantMemberships = await this.prisma.organizationMember.findMany({
       where: { userId, role: Role.TENANT },
     });
-    const tenantOrgIds = [...new Set(memberships.map((m) => m.organizationId))];
-    if (tenantOrgIds.length === 0) {
-      return [];
-    }
+    const tenantOrgIds = [...new Set(tenantMemberships.map((m) => m.organizationId))];
 
     const tenancies = await this.prisma.tenancy.findMany({
       where: { tenantId: userId, status: TenancyStatus.ACTIVE },
@@ -148,39 +145,113 @@ export class AnnouncementsService {
     });
     const tenantPropertyIds = [...new Set(tenancies.map((t) => t.room.propertyId))];
 
-    const rows = await this.prisma.announcement.findMany({
-      where: {
-        ...visibilityWhere,
-        AND: {
-          OR: [
-            {
-              organizationId: { in: tenantOrgIds },
-              properties: { none: {} },
-            },
-            ...(tenantPropertyIds.length > 0
-              ? [
-                  {
-                    properties: {
-                      some: { propertyId: { in: tenantPropertyIds } },
+    const tenantRows =
+      tenantOrgIds.length === 0
+        ? []
+        : await this.prisma.announcement.findMany({
+            where: {
+              ...visibilityWhere,
+              AND: [
+                {
+                  OR: [{ targetRoles: { isEmpty: true } }, { targetRoles: { has: Role.TENANT } }],
+                },
+                {
+                  OR: [
+                    {
+                      organizationId: { in: tenantOrgIds },
+                      properties: { none: {} },
                     },
-                  },
-                ]
-              : []),
-          ],
-        },
-      },
-      orderBy: { publishAt: 'desc' },
-      include: {
-        sender: { select: { fullName: true } },
-        properties: { include: { property: { select: { name: true } } } },
-        reads: {
-          where: { userId },
-          select: { readAt: true },
-        },
+                    ...(tenantPropertyIds.length > 0
+                      ? [
+                          {
+                            properties: {
+                              some: { propertyId: { in: tenantPropertyIds } },
+                            },
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+              ],
+            },
+            orderBy: { publishAt: 'desc' },
+            include: {
+              sender: { select: { fullName: true } },
+              properties: { include: { property: { select: { name: true } } } },
+              reads: {
+                where: { userId },
+                select: { readAt: true },
+              },
+            },
+          });
+
+    const staffMemberships = await this.prisma.organizationMember.findMany({
+      where: {
+        userId,
+        role: { in: [Role.PROPERTY_OWNER, Role.PROPERTY_MANAGER] },
       },
     });
 
-    return this.mapAnnouncementsWithRead(rows);
+    const managerAssignments = await this.prisma.propertyManager.findMany({
+      where: { userId },
+      select: { propertyId: true },
+    });
+    const managerPropertyIds = [...new Set(managerAssignments.map((a) => a.propertyId))];
+
+    const staffOr: Prisma.AnnouncementWhereInput[] = [];
+    for (const m of staffMemberships) {
+      if (m.role === Role.PROPERTY_OWNER) {
+        staffOr.push({
+          organizationId: m.organizationId,
+          targetRoles: { has: Role.PROPERTY_OWNER },
+          OR: [{ properties: { none: {} } }, { properties: { some: { property: { organizationId: m.organizationId } } } }],
+        });
+      } else if (m.role === Role.PROPERTY_MANAGER && managerPropertyIds.length > 0) {
+        staffOr.push({
+          organizationId: m.organizationId,
+          targetRoles: { has: Role.PROPERTY_MANAGER },
+          OR: [
+            { properties: { none: {} } },
+            { properties: { some: { propertyId: { in: managerPropertyIds } } } },
+          ],
+        });
+      }
+    }
+
+    const staffRows =
+      staffOr.length === 0
+        ? []
+        : await this.prisma.announcement.findMany({
+            where: {
+              ...visibilityWhere,
+              OR: staffOr,
+            },
+            orderBy: { publishAt: 'desc' },
+            include: {
+              sender: { select: { fullName: true } },
+              properties: { include: { property: { select: { name: true } } } },
+              reads: {
+                where: { userId },
+                select: { readAt: true },
+              },
+            },
+          });
+
+    const byId = new Map<string, (typeof tenantRows)[0]>();
+    for (const r of tenantRows) {
+      byId.set(r.id, r);
+    }
+    for (const r of staffRows) {
+      if (!byId.has(r.id)) {
+        byId.set(r.id, r);
+      }
+    }
+
+    const merged = [...byId.values()].sort(
+      (a, b) => new Date(b.publishAt).getTime() - new Date(a.publishAt).getTime(),
+    );
+
+    return this.mapAnnouncementsWithRead(merged);
   }
 
   async findAllForManagement(organizationId: string, userId: string) {
@@ -221,6 +292,7 @@ export class AnnouncementsService {
         isPublished: announcement.isPublished,
         publishAt: announcement.publishAt,
         expiresAt: announcement.expiresAt,
+        targetRoles: announcement.targetRoles,
         properties: announcement.properties,
       },
       userId,
@@ -375,14 +447,39 @@ export class AnnouncementsService {
       recipientIds = [...new Set(members.map((m) => m.userId))];
     } else {
       const propertyIds = announcement.properties.map((p) => p.propertyId);
-      const tenancies = await this.prisma.tenancy.findMany({
-        where: {
-          status: TenancyStatus.ACTIVE,
-          room: { propertyId: { in: propertyIds }, deletedAt: null },
-        },
-        select: { tenantId: true },
-      });
-      recipientIds = [...new Set(tenancies.map((t) => t.tenantId))];
+      const sets: string[] = [];
+
+      if (roles.includes(Role.TENANT)) {
+        const tenancies = await this.prisma.tenancy.findMany({
+          where: {
+            status: TenancyStatus.ACTIVE,
+            room: { propertyId: { in: propertyIds }, deletedAt: null },
+          },
+          select: { tenantId: true },
+        });
+        sets.push(...tenancies.map((t) => t.tenantId));
+      }
+
+      if (roles.includes(Role.PROPERTY_MANAGER)) {
+        const pms = await this.prisma.propertyManager.findMany({
+          where: { propertyId: { in: propertyIds } },
+          select: { userId: true },
+        });
+        sets.push(...pms.map((p) => p.userId));
+      }
+
+      if (roles.includes(Role.PROPERTY_OWNER)) {
+        const owners = await this.prisma.organizationMember.findMany({
+          where: {
+            organizationId: announcement.organizationId,
+            role: Role.PROPERTY_OWNER,
+          },
+          select: { userId: true },
+        });
+        sets.push(...owners.map((o) => o.userId));
+      }
+
+      recipientIds = [...new Set(sets)];
     }
 
     for (const uid of recipientIds) {
@@ -461,6 +558,7 @@ export class AnnouncementsService {
       isPublished: boolean;
       publishAt: Date;
       expiresAt: Date | null;
+      targetRoles: Role[];
       properties: { propertyId: string }[];
     },
     userId: string,
@@ -495,6 +593,14 @@ export class AnnouncementsService {
     }
 
     if (!membership || membership.role !== Role.TENANT) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    const tenantTargetOk =
+      !announcement.targetRoles ||
+      announcement.targetRoles.length === 0 ||
+      announcement.targetRoles.includes(Role.TENANT);
+    if (!tenantTargetOk) {
       throw new ForbiddenException('Access denied');
     }
 

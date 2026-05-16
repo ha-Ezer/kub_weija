@@ -1,7 +1,7 @@
 {
-  "name": "tenancy360-backend",
-  "version": "1.0.0",
-  "description": "Tenancy 360 Backend API",
+  "name": "kivah-backend",
+  "version": "2.0.0",
+  "description": "Kivah - Property Operations & Vacancy Marketplace API",
   "scripts": {
     "build": "nest build",
     "start": "nest start",
@@ -18,7 +18,8 @@
     "db:up": "docker compose -f ../docker-compose.yml up -d",
     "db:down": "docker compose -f ../docker-compose.yml down",
     "db:reset": "prisma migrate reset --force",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "backfill:payments-from-notes": "ts-node scripts/backfill-tenancy-payments-from-notes.ts"
   },
   "prisma": {
     "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
@@ -33,7 +34,11 @@
     "@nestjs/jwt": "^10.0.0",
     "@nestjs/passport": "^10.0.0",
     "@nestjs/platform-express": "^10.0.0",
+    "@nestjs/platform-socket.io": "^11.1.19",
+    "@nestjs/throttler": "^6.5.0",
+    "@nestjs/websockets": "^11.1.19",
     "@prisma/client": "^5.0.0",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcrypt": "^5.1.1",
     "bullmq": "^4.18.3",
     "class-transformer": "^0.5.1",
@@ -43,9 +48,11 @@
     "passport-google-oauth20": "^2.0.0",
     "passport-jwt": "^4.0.1",
     "passport-local": "^1.0.0",
+    "redis": "^5.12.1",
     "reflect-metadata": "^0.2.0",
     "resend": "^6.12.3",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "socket.io": "^4.8.3"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",

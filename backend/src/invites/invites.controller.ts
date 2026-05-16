@@ -28,7 +28,7 @@ export class InvitesController {
   @Public()
   @Get('token/:token')
   async findByToken(@Param('token') token: string) {
-    return this.invitesService.findByToken(token);
+    return this.invitesService.getPublicInvitePreview(token);
   }
 
   @Post('token/:token/accept')

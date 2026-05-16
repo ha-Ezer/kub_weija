@@ -10,6 +10,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { inviteTemplate } from './templates/invite.template';
+import { formatTicketStatusLabel } from '../common/ticket-status';
 import { ticketCreatedTemplate, ticketUpdatedTemplate } from './templates/ticket.template';
 import { tenancyExpiringTemplate } from './templates/tenancy.template';
 import { baseTemplate } from './templates/base.template';
@@ -84,6 +85,23 @@ export class NotificationsService {
     }
   }
 
+  /** In-app notification (used by marketplace viewings, etc.). */
+  async notifyInApp(params: {
+    userId: string;
+    type: NotificationType;
+    title: string;
+    body: string;
+    data?: Record<string, unknown>;
+  }): Promise<void> {
+    await this.createInAppAndOptionalEmail({
+      userId: params.userId,
+      type: params.type,
+      title: params.title,
+      body: params.body,
+      data: params.data,
+    });
+  }
+
   async findAllForUser(userId: string, unreadOnly = false) {
     const where: Prisma.NotificationWhereInput = { userId };
     if (unreadOnly) {
@@ -96,10 +114,16 @@ export class NotificationsService {
     });
   }
 
-  async getUnreadCount(userId: string) {
-    return this.prisma.notification.count({
-      where: { userId, readAt: null },
-    });
+  async getUnreadCount(userId: string, typeFilter?: string) {
+    const where: Prisma.NotificationWhereInput = { userId, readAt: null };
+    const raw = typeFilter?.trim();
+    if (raw) {
+      const normalized = raw.toUpperCase();
+      if ((Object.values(NotificationType) as string[]).includes(normalized)) {
+        where.type = normalized as NotificationType;
+      }
+    }
+    return this.prisma.notification.count({ where });
   }
 
   async markAsRead(notificationId: string, userId: string) {
@@ -121,6 +145,13 @@ export class NotificationsService {
       data: { readAt: new Date() },
     });
     return { message: 'All notifications marked as read' };
+  }
+
+  async clearAllForUser(userId: string) {
+    const result = await this.prisma.notification.deleteMany({
+      where: { userId },
+    });
+    return { deleted: result.count };
   }
 
   async notifyAnnouncementRecipient(params: {
@@ -179,7 +210,7 @@ export class NotificationsService {
       type: NotificationType.INVITE,
       title: 'Invitation sent',
       body: `Invitation sent to ${invite.email}`,
-      data: { inviteId: invite.id },
+      data: { inviteId: invite.id, role: invite.role },
     });
 
     await this.sendInviteEmail(invite);
@@ -264,7 +295,12 @@ export class NotificationsService {
         type: NotificationType.TICKET_UPDATE,
         title: 'New maintenance ticket',
         body: `${ticket.title} — ${ticket.room.property.name} · Room ${ticket.room.roomNumber}`,
-        data: { ticketId: ticket.id, action: 'created' },
+        data: {
+          ticketId: ticket.id,
+          action: 'created',
+          propertyId,
+          organizationId: ticket.room.property.organizationId,
+        },
         sendEmail: staffIds.has(userId),
         emailHtml,
       });
@@ -276,7 +312,7 @@ export class NotificationsService {
       id: string;
       title: string;
       status: string;
-      room: { roomNumber: string; property: { name: string } };
+      room: { roomNumber: string; property: { name: string; id: string; organizationId: string } };
     };
     updatedById: string;
     updatedByLabel: string;
@@ -288,9 +324,10 @@ export class NotificationsService {
     const staffIds = await this.filterStaffUserIds(recipients, propertyId);
 
     const ticketLink = `${this.frontendUrl}/tickets/${ticket.id}`;
+    const statusLabel = formatTicketStatusLabel(ticket.status);
     const emailHtml = ticketUpdatedTemplate({
       ticketTitle: ticket.title,
-      status: ticket.status,
+      status: statusLabel,
       updatedBy: updatedByLabel,
       ticketLink,
     });
@@ -300,8 +337,14 @@ export class NotificationsService {
         userId,
         type: NotificationType.TICKET_UPDATE,
         title: 'Ticket updated',
-        body: `${ticket.title} is now ${ticket.status}`,
-        data: { ticketId: ticket.id, action: 'updated', status: ticket.status },
+        body: `${ticket.title} is now ${statusLabel}`,
+        data: {
+          ticketId: ticket.id,
+          action: 'updated',
+          status: ticket.status,
+          propertyId,
+          organizationId: ticket.room.property.organizationId,
+        },
         sendEmail: staffIds.has(userId),
         emailHtml,
       });
@@ -319,6 +362,9 @@ export class NotificationsService {
     propertyName: string;
     endDate: Date;
     daysRemaining: number;
+    roomId?: string;
+    propertyId?: string;
+    organizationId?: string;
   }): Promise<void> {
     const since = new Date();
     since.setDate(since.getDate() - 7);
@@ -357,6 +403,9 @@ export class NotificationsService {
       data: {
         tenancyId: options.tenancyId,
         daysRemaining: options.daysRemaining,
+        roomId: options.roomId,
+        propertyId: options.propertyId,
+        organizationId: options.organizationId,
       },
       sendEmail: true,
       emailHtml,
@@ -441,6 +490,7 @@ export class NotificationsService {
     recipientUserId: string;
     agentName: string;
     roomNumber: string;
+    roomId: string;
     bidId: string;
     vacancyAdId: string;
     proposedRent: number;
@@ -453,6 +503,7 @@ export class NotificationsService {
       data: {
         bidId: options.bidId,
         vacancyAdId: options.vacancyAdId,
+        roomId: options.roomId,
       },
     });
   }
@@ -460,36 +511,47 @@ export class NotificationsService {
   async notifyBidAccepted(options: {
     recipientUserId: string;
     roomNumber: string;
+    roomId: string;
     bidId: string;
+    vacancyAdId?: string;
   }): Promise<void> {
     await this.createInAppAndOptionalEmail({
       userId: options.recipientUserId,
       type: NotificationType.BID_WON,
       title: 'Bid accepted',
       body: `Your bid for room ${options.roomNumber} was accepted.`,
-      data: { bidId: options.bidId },
+      data: { bidId: options.bidId, vacancyAdId: options.vacancyAdId, roomId: options.roomId },
     });
   }
 
   async notifyBidRejected(options: {
     recipientUserId: string;
     roomNumber: string;
+    roomId: string;
+    vacancyAdId?: string;
+    bidId?: string;
   }): Promise<void> {
     await this.createInAppAndOptionalEmail({
       userId: options.recipientUserId,
       type: NotificationType.BID_REJECTED,
       title: 'Bid update',
       body: `Your bid for room ${options.roomNumber} was not accepted.`,
-      data: {},
+      data: {
+        vacancyAdId: options.vacancyAdId,
+        bidId: options.bidId,
+        roomId: options.roomId,
+      },
     });
   }
 
   async notifyDealConfirmedForAgent(options: {
     recipientUserId: string;
     roomNumber: string;
+    roomId: string;
     bidId: string;
     tenancyId: string;
     commission: number;
+    vacancyAdId?: string;
   }): Promise<void> {
     await this.createInAppAndOptionalEmail({
       userId: options.recipientUserId,
@@ -498,9 +560,223 @@ export class NotificationsService {
       body: `Tenancy created for room ${options.roomNumber}. Commission: ${options.commission}.`,
       data: {
         bidId: options.bidId,
-        tenancyId: options.tenancyId,
+        vacancyAdId: options.vacancyAdId,
         commission: options.commission,
+        tenancyId: options.tenancyId,
+        roomId: options.roomId,
       },
     });
+  }
+
+  private async getTenancyStakeholderUserIds(tenancyId: string): Promise<string[]> {
+    const tenancy = await this.prisma.tenancy.findUnique({
+      where: { id: tenancyId },
+      include: { room: { include: { property: true } } },
+    });
+    if (!tenancy || tenancy.room.deletedAt) {
+      return [];
+    }
+    const orgId = tenancy.room.property.organizationId;
+    const propertyId = tenancy.room.propertyId;
+    const ids = new Set<string>();
+    ids.add(tenancy.tenantId);
+    const owners = await this.prisma.organizationMember.findMany({
+      where: { organizationId: orgId, role: Role.PROPERTY_OWNER },
+      select: { userId: true },
+    });
+    for (const o of owners) ids.add(o.userId);
+    const orgManagers = await this.prisma.organizationMember.findMany({
+      where: { organizationId: orgId, role: Role.PROPERTY_MANAGER },
+      select: { userId: true },
+    });
+    for (const m of orgManagers) ids.add(m.userId);
+    const assigned = await this.prisma.propertyManager.findMany({
+      where: { propertyId },
+      select: { userId: true },
+    });
+    for (const a of assigned) ids.add(a.userId);
+    return [...ids];
+  }
+
+  /**
+   * At most once per 7 days per tenancy (any recipient). Notifies tenant + org/property managers.
+   */
+  async notifyBalanceOverdueIfNeeded(options: {
+    tenancyId: string;
+    propertyId: string;
+    roomId: string;
+    organizationId: string;
+    roomNumber: string;
+    propertyName: string;
+    balanceAmount: number;
+  }): Promise<void> {
+    const since = new Date();
+    since.setDate(since.getDate() - 7);
+
+    const existing = await this.prisma.notification.findFirst({
+      where: {
+        type: NotificationType.BALANCE_OVERDUE,
+        createdAt: { gte: since },
+        data: {
+          path: ['tenancyId'],
+          equals: options.tenancyId,
+        },
+      },
+    });
+    if (existing) {
+      return;
+    }
+
+    const stakeholderIds = await this.getTenancyStakeholderUserIds(options.tenancyId);
+    const payload = {
+      tenancyId: options.tenancyId,
+      propertyId: options.propertyId,
+      roomId: options.roomId,
+      organizationId: options.organizationId,
+      roomNumber: options.roomNumber,
+      balanceAmount: options.balanceAmount,
+    };
+
+    for (const userId of stakeholderIds) {
+      await this.createInAppAndOptionalEmail({
+        userId,
+        type: NotificationType.BALANCE_OVERDUE,
+        title: 'Rent balance outstanding',
+        body: `${options.propertyName} · Room ${options.roomNumber} has an outstanding balance.`,
+        data: payload,
+        sendEmail: false,
+      });
+    }
+  }
+
+  async notifyVacancyPublished(params: {
+    vacancyAdId: string;
+    roomId: string;
+    roomNumber: string;
+    propertyName: string;
+    askingRent: number;
+    organizationId: string;
+  }): Promise<void> {
+    const agents = await this.prisma.organizationMember.findMany({
+      where: { organizationId: params.organizationId, role: Role.REAL_ESTATE_AGENT },
+      select: { userId: true },
+    });
+    for (const a of agents) {
+      await this.createInAppAndOptionalEmail({
+        userId: a.userId,
+        type: NotificationType.VACANCY_PUBLISHED,
+        title: 'New vacancy listing',
+        body: `${params.propertyName} · Room ${params.roomNumber} — asking from ₵${params.askingRent}.`,
+        data: {
+          vacancyAdId: params.vacancyAdId,
+          roomId: params.roomId,
+          organizationId: params.organizationId,
+        },
+        sendEmail: false,
+      });
+    }
+  }
+
+  /** At most one in-app row per unlock (lifetime) for this type. @returns true if a notification was created */
+  async notifyContactUnlockExpiredIfNeeded(options: {
+    unlockId: string;
+    seekerId: string;
+    roomId: string;
+    roomNumber: string;
+    propertyName: string;
+  }): Promise<boolean> {
+    const existing = await this.prisma.notification.findFirst({
+      where: {
+        userId: options.seekerId,
+        type: NotificationType.CONTACT_UNLOCK_EXPIRED,
+        data: {
+          path: ['unlockId'],
+          equals: options.unlockId,
+        },
+      },
+    });
+    if (existing) {
+      return false;
+    }
+
+    await this.notifyInApp({
+      userId: options.seekerId,
+      type: NotificationType.CONTACT_UNLOCK_EXPIRED,
+      title: 'Listing access expired',
+      body: `Your contact unlock for ${options.propertyName} · Room ${options.roomNumber} has expired. Unlock again to reach the host.`,
+      data: {
+        unlockId: options.unlockId,
+        roomId: options.roomId,
+      },
+    });
+    return true;
+  }
+
+  /**
+   * Remind seeker + host ~24h before proposed viewing. At most once per user per viewing in a 20h window.
+   * @returns number of notifications created (0–2)
+   */
+  async notifyViewingReminderIfNeeded(options: {
+    viewingRequestId: string;
+    seekerId: string;
+    contactUserId: string;
+    proposedDate: Date;
+    roomId: string;
+    roomNumber: string;
+    propertyName: string;
+  }): Promise<number> {
+    const since = new Date();
+    since.setHours(since.getHours() - 20);
+
+    const when = options.proposedDate.toLocaleString('en-GB', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Africa/Accra',
+    });
+
+    const baseData = {
+      viewingRequestId: options.viewingRequestId,
+      roomId: options.roomId,
+    };
+
+    let sent = 0;
+
+    const maybeNotify = async (userId: string, title: string, body: string) => {
+      const existing = await this.prisma.notification.findFirst({
+        where: {
+          userId,
+          type: NotificationType.VIEWING_REMINDER,
+          createdAt: { gte: since },
+          data: {
+            path: ['viewingRequestId'],
+            equals: options.viewingRequestId,
+          },
+        },
+      });
+      if (existing) {
+        return;
+      }
+      await this.notifyInApp({
+        userId,
+        type: NotificationType.VIEWING_REMINDER,
+        title,
+        body,
+        data: baseData,
+      });
+      sent++;
+    };
+
+    await maybeNotify(
+      options.seekerId,
+      'Viewing coming up',
+      `Reminder: ${options.propertyName} · Room ${options.roomNumber} — ${when}.`,
+    );
+    await maybeNotify(
+      options.contactUserId,
+      'Scheduled viewing',
+      `Reminder: viewing at ${options.propertyName} · Room ${options.roomNumber} — ${when}.`,
+    );
+
+    return sent;
   }
 }

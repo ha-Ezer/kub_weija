@@ -20,6 +20,7 @@ import {
   UpdateVacancyAdDto,
 } from './dto';
 import { AuditService } from '../audit';
+import { NotificationsService } from '../notifications';
 
 const staffRoomInclude = {
   property: {
@@ -39,6 +40,7 @@ export class VacanciesService {
   constructor(
     private prisma: PrismaService,
     private auditService: AuditService,
+    private notificationsService: NotificationsService,
   ) {}
 
   private buildActiveAdWhere(
@@ -454,7 +456,7 @@ export class VacanciesService {
         room: {
           select: {
             roomNumber: true,
-            property: { select: { name: true, city: true } },
+            property: { select: { name: true, city: true, organizationId: true } },
           },
         },
       },
@@ -486,6 +488,17 @@ export class VacanciesService {
         } as Prisma.InputJsonValue,
         room.property.organizationId,
       )
+      .catch(() => {});
+
+    void this.notificationsService
+      .notifyVacancyPublished({
+        vacancyAdId: ad.id,
+        roomId: ad.roomId,
+        roomNumber: ad.room.roomNumber,
+        propertyName: ad.room.property.name,
+        askingRent: Number(ad.askingRent),
+        organizationId: ad.room.property.organizationId,
+      })
       .catch(() => {});
 
     return ad;

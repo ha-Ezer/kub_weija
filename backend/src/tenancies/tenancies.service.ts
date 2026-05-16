@@ -18,6 +18,7 @@ import {
 } from './dto';
 import { NotificationsService } from '../notifications';
 import { AuditService } from '../audit';
+import { UploadsService } from '../uploads';
 
 @Injectable()
 export class TenanciesService {
@@ -27,6 +28,7 @@ export class TenanciesService {
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
     private auditService: AuditService,
+    private uploadsService: UploadsService,
   ) {}
 
   async create(dto: CreateTenancyDto, userId: string) {
@@ -136,7 +138,7 @@ export class TenanciesService {
         orderBy: { startDate: 'desc' },
         include: {
           room: { select: { id: true, roomNumber: true, propertyId: true } },
-          tenant: { select: { id: true, fullName: true, email: true, phone: true } },
+          tenant: { select: { id: true, fullName: true, email: true, phone: true, isVerified: true } },
           documents: true,
         },
       }),
@@ -183,6 +185,7 @@ export class TenanciesService {
           },
         },
         documents: true,
+        payments: { orderBy: { recordedAt: 'desc' } },
       },
     });
 
@@ -256,18 +259,27 @@ export class TenanciesService {
     const previousBalance = Number(tenancy.totalDue) - Number(tenancy.totalPaid);
     const newTotalPaid = Number(tenancy.totalPaid) + dto.amount;
     const newBalance = Number(tenancy.totalDue) - newTotalPaid;
-    const paymentLine = `[Payment ${new Date().toISOString()}] ${dto.amount} - ${dto.reference ?? 'No ref'}${dto.notes ? ` - ${dto.notes}` : ''}`;
-
-    const updated = await this.prisma.tenancy.update({
-      where: { id: tenancyId },
-      data: {
-        totalPaid: newTotalPaid,
-        notes: tenancy.notes ? `${tenancy.notes}\n${paymentLine}` : paymentLine,
-      },
-      include: {
-        room: { select: { roomNumber: true, propertyId: true } },
-        tenant: { select: { id: true, fullName: true, email: true } },
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.tenancyPayment.create({
+        data: {
+          tenancyId,
+          amount: dto.amount,
+          reference: dto.reference ?? null,
+          notes: dto.notes ?? null,
+          recordedById: userId,
+        },
+      });
+      return tx.tenancy.update({
+        where: { id: tenancyId },
+        data: {
+          totalPaid: newTotalPaid,
+        },
+        include: {
+          room: { select: { roomNumber: true, propertyId: true } },
+          tenant: { select: { id: true, fullName: true, email: true } },
+          payments: { orderBy: { recordedAt: 'desc' } },
+        },
+      });
     });
 
     const [actor, property] = await Promise.all([
@@ -306,7 +318,7 @@ export class TenanciesService {
       throw new NotFoundException('Tenancy not found');
     }
 
-    await this.verifyPropertyAccess(tenancy.room.propertyId, userId);
+    await this.verifyTenancyAccess(tenancy, userId);
 
     return this.prisma.tenancyDocument.create({
       data: {
@@ -314,6 +326,7 @@ export class TenanciesService {
         title: dto.title,
         fileUrl: dto.fileUrl,
         fileType: dto.fileType,
+        uploadedByUserId: userId,
       },
     });
   }
@@ -321,17 +334,40 @@ export class TenanciesService {
   async removeDocument(tenancyId: string, documentId: string, userId: string) {
     const document = await this.prisma.tenancyDocument.findUnique({
       where: { id: documentId },
-      include: { tenancy: { include: { room: { select: { propertyId: true } } } } },
+      include: {
+        tenancy: { include: { room: { select: { propertyId: true } } } },
+      },
     });
 
     if (!document || document.tenancyId !== tenancyId) {
       throw new NotFoundException('Document not found');
     }
 
-    await this.verifyPropertyAccess(document.tenancy.room.propertyId, userId);
+    const propertyId = document.tenancy.room.propertyId;
+    const canManage = await this.userCanManageProperty(propertyId, userId);
+    if (!canManage) {
+      if (
+        document.tenancy.tenantId !== userId ||
+        document.uploadedByUserId !== userId
+      ) {
+        throw new ForbiddenException(
+          'You can only remove documents you uploaded yourself',
+        );
+      }
+    }
+
+    const fileUrl = document.fileUrl;
 
     await this.prisma.tenancyDocument.delete({
       where: { id: documentId },
+    });
+
+    void this.uploadsService.deleteFile(fileUrl).catch((err) => {
+      this.logger.warn(
+        `Could not delete stored file for document ${documentId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
     });
 
     return { message: 'Document removed successfully' };
@@ -417,12 +453,14 @@ export class TenanciesService {
                 id: true,
                 name: true,
                 address: true,
+                organizationId: true,
                 organization: { select: { currency: true } },
               },
             },
           },
         },
         documents: true,
+        payments: { orderBy: { recordedAt: 'desc' } },
       },
     });
 
@@ -446,6 +484,9 @@ export class TenanciesService {
             propertyName: t.room.property.name,
             endDate: t.endDate,
             daysRemaining: enriched.daysRemaining,
+            roomId: t.room.id,
+            propertyId: t.room.propertyId,
+            organizationId: t.room.property.organizationId,
           })
           .catch((err) => this.logger.error(err));
       }
@@ -498,6 +539,22 @@ export class TenanciesService {
       throw new ForbiddenException('Access denied');
     }
     await this.verifyPropertyAccess(propertyId, userId);
+  }
+
+  /** True if the user can manage this property (owner, assigned manager, super admin). */
+  private async userCanManageProperty(
+    propertyId: string,
+    userId: string,
+  ): Promise<boolean> {
+    try {
+      await this.verifyPropertyAccess(propertyId, userId);
+      return true;
+    } catch (e) {
+      if (e instanceof ForbiddenException || e instanceof NotFoundException) {
+        return false;
+      }
+      throw e;
+    }
   }
 
   private async verifyPropertyAccess(propertyId: string, userId: string) {

@@ -11,6 +11,7 @@ export type BidRow = {
     askingRent: string | number;
     status: string;
     room: {
+      id: string;
       roomNumber: string;
       property: { name: string; city?: string | null };
     };

@@ -7,6 +7,11 @@
     "node": ">=18.0.0"
   },
   "scripts": {
+    "db:up": "docker compose up -d",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "bootstrap": "bash scripts/bootstrap-local.sh",
     "load-csv": "tsx scripts/load_csv_to_postgres.ts",
     "reset-password": "tsx scripts/reset_password.ts",
     "setup-db": "psql -f scripts/schema.sql",

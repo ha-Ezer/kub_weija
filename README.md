@@ -1,4 +1,4 @@
-# 🏢 KUB Weija Room Rental Management System
+# KUB Weija / Kivah — see **LOCAL_DEV.md** for the Nest + Vite + Docker stack.
 
 A complete, production-ready room rental management system with Google Sheets backend, automated notifications, and a beautiful modern UI.
 

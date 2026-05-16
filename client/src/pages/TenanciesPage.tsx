@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ExternalLink, FileText, Trash2, Upload } from 'lucide-react';
 import type { OrganizationSummary, PropertySummary, Room, RoomStats, StatFilter } from '../types';
 import { computeRoomStats, deleteRoom, fetchRooms } from '../services/rooms';
 import { fetchOrganizations } from '../services/organizations';
@@ -10,6 +12,13 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { RoomFormModal } from '../components/RoomFormModal';
 import { Modal } from '../components/ui/Modal';
+import { TenantDocumentUploadModal } from '../components/TenantDocumentUploadModal';
+import {
+  RecordPaymentModal,
+  RenewTenancyModal,
+  TerminateTenancyModal,
+} from '../components/TenancyActionModals';
+import { fetchTenancy, removeTenancyDocument, type MyTenancyDetail } from '../services/tenancies';
 
 function statusTone(status: string): string {
   const s = status.toLowerCase();
@@ -23,6 +32,11 @@ function statusTone(status: string): string {
 
 export function TenanciesPage() {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const orgFromUrl = searchParams.get('org');
+  const propertyFromUrl = searchParams.get('property');
+  const roomFromUrl = searchParams.get('room');
+  const tenancyFromUrl = searchParams.get('tenancy');
   const [orgs, setOrgs] = useState<OrganizationSummary[]>([]);
   const [properties, setProperties] = useState<PropertySummary[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState<string>('');
@@ -39,6 +53,18 @@ export function TenanciesPage() {
   const [detail, setDetail] = useState<Room | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Room | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [leaseDocs, setLeaseDocs] = useState<MyTenancyDetail | null>(null);
+  const [leaseDocsLoading, setLeaseDocsLoading] = useState(false);
+  const [docsUploadOpen, setDocsUploadOpen] = useState(false);
+  const [docDeletingId, setDocDeletingId] = useState<string | null>(null);
+  const [recordPayOpen, setRecordPayOpen] = useState(false);
+  const [renewOpen, setRenewOpen] = useState(false);
+  const [terminateOpen, setTerminateOpen] = useState(false);
+
+  const organizationCurrency = useMemo(
+    () => orgs.find((o) => o.id === selectedOrgId)?.currency ?? 'GHS',
+    [orgs, selectedOrgId],
+  );
 
   const loadMeta = useCallback(async () => {
     setMetaLoading(true);
@@ -97,17 +123,153 @@ export function TenanciesPage() {
     }
   }, [toast, selectedPropertyId]);
 
+  const stripRoomDeepLinkParams = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('room');
+        next.delete('tenancy');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
+  const closeRoomDetail = useCallback(() => {
+    setDetail(null);
+    setDocsUploadOpen(false);
+    stripRoomDeepLinkParams();
+  }, [stripRoomDeepLinkParams]);
+
   useEffect(() => {
     void loadMeta();
   }, [loadMeta]);
+
+  useEffect(() => {
+    if (!orgs.length || !orgFromUrl) return;
+    if (orgs.some((o) => o.id === orgFromUrl)) {
+      setSelectedOrgId(orgFromUrl);
+    }
+  }, [orgs, orgFromUrl]);
 
   useEffect(() => {
     void loadProperties(selectedOrgId);
   }, [loadProperties, selectedOrgId]);
 
   useEffect(() => {
+    if (!properties.length || !propertyFromUrl) return;
+    if (properties.some((p) => p.id === propertyFromUrl)) {
+      setSelectedPropertyId(propertyFromUrl);
+    }
+  }, [properties, propertyFromUrl]);
+
+  useEffect(() => {
     void loadRooms();
   }, [loadRooms]);
+
+  useEffect(() => {
+    if (!rooms.length) return;
+    if (roomFromUrl) {
+      const r = rooms.find((x) => x.id === roomFromUrl);
+      if (r) setDetail(r);
+      return;
+    }
+    if (tenancyFromUrl) {
+      const r = rooms.find((x) => x.currentTenancyId === tenancyFromUrl);
+      if (r) setDetail(r);
+    }
+  }, [rooms, roomFromUrl, tenancyFromUrl]);
+
+  useEffect(() => {
+    const tid = detail?.currentTenancyId;
+    if (!tid) {
+      setLeaseDocs(null);
+      setLeaseDocsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLeaseDocsLoading(true);
+    void fetchTenancy(tid)
+      .then((t) => {
+        if (!cancelled) setLeaseDocs(t);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          toast.push(e instanceof Error ? e.message : 'Could not load lease documents', 'error');
+          setLeaseDocs(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLeaseDocsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.currentTenancyId, toast]);
+
+  const refreshLeaseDocs = useCallback(async () => {
+    const tid = detail?.currentTenancyId;
+    if (!tid) return;
+    try {
+      const t = await fetchTenancy(tid);
+      setLeaseDocs(t);
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : 'Could not refresh documents', 'error');
+    }
+  }, [detail?.currentTenancyId, toast]);
+
+  const openDocUrl = (url: string) => {
+    window.open(url.trim(), '_blank', 'noopener,noreferrer');
+  };
+
+  const handleRemoveLeaseDoc = async (documentId: string) => {
+    const tid = detail?.currentTenancyId;
+    if (!tid) return;
+    if (!window.confirm('Remove this document from the lease?')) return;
+    setDocDeletingId(documentId);
+    try {
+      await removeTenancyDocument(tid, documentId);
+      toast.push('Document removed', 'success');
+      await refreshLeaseDocs();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : 'Could not remove document', 'error');
+    } finally {
+      setDocDeletingId(null);
+    }
+  };
+
+  const refreshRoomRowAndDetail = useCallback(async () => {
+    if (!selectedPropertyId) return;
+    try {
+      const r = await fetchRooms(selectedPropertyId);
+      const sorted = sortRoomsByNumber(r);
+      setRooms(sorted);
+      setStats(computeRoomStats(sorted));
+      setDetail((prev) => {
+        if (!prev?.id) return prev;
+        return sorted.find((x) => x.id === prev.id) ?? prev;
+      });
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : 'Failed to refresh rooms', 'error');
+    }
+  }, [selectedPropertyId, toast]);
+
+  const afterPaymentOrRenew = async () => {
+    const tid = detail?.currentTenancyId;
+    if (tid) {
+      try {
+        const t = await fetchTenancy(tid);
+        setLeaseDocs(t);
+      } catch {
+        /* ignore */
+      }
+    }
+    await refreshRoomRowAndDetail();
+  };
+
+  const afterTerminate = async () => {
+    await refreshRoomRowAndDetail();
+  };
 
   const filtered = useMemo(() => {
     let list = rooms;
@@ -342,6 +504,7 @@ export function TenanciesPage() {
       <RoomFormModal
         open={formOpen}
         propertyId={selectedPropertyId || null}
+        organizationCurrency={organizationCurrency}
         initial={editRoom}
         onClose={() => {
           setFormOpen(false);
@@ -356,11 +519,14 @@ export function TenanciesPage() {
       <Modal
         open={!!detail}
         title="Room detail"
-        onClose={() => setDetail(null)}
+        onClose={closeRoomDetail}
         wide
         footer={
           <>
-            <Button variant="ghost" onClick={() => setDetail(null)}>
+            <Button
+              variant="ghost"
+              onClick={closeRoomDetail}
+            >
               Close
             </Button>
             <Button
@@ -369,7 +535,7 @@ export function TenanciesPage() {
                 if (!detail) return;
                 setEditRoom(detail);
                 setFormOpen(true);
-                setDetail(null);
+                closeRoomDetail();
               }}
             >
               Edit
@@ -378,31 +544,145 @@ export function TenanciesPage() {
         }
       >
         {detail ? (
-          <dl className="grid gap-3 sm:grid-cols-2">
-            {[
-              ['Room', detail.room_no],
-              ['Tenant', detail.tenant_name || '—'],
-              ['Start', formatDisplayDate(detail.start_date)],
-              ['End', formatDisplayDate(detail.end_date)],
-              ['Days left', detail.daysRemaining ?? '—'],
-              ['Status', detail.status],
-              ['Monthly rent', formatGhc(detail.monthlyRent ?? 0)],
-              ['Due', formatGhc(detail.total_due)],
-              ['Paid', formatGhc(detail.total_paid)],
-              ['Balance', formatGhc(detail.rent_balance)],
-              ['Phone', detail.tel_number || '—'],
-              ['Email', detail.email || '—'],
-            ].map(([k, v]) => (
-              <div key={String(k)} className="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
-                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{k}</dt>
-                <dd className="mt-1 break-all text-sm text-slate-200">{v}</dd>
+          <>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {[
+                ['Room', detail.room_no],
+                ['Tenant', detail.tenant_name || '—'],
+                ['Start', formatDisplayDate(detail.start_date)],
+                ['End', formatDisplayDate(detail.end_date)],
+                ['Days left', detail.daysRemaining ?? '—'],
+                ['Status', detail.status],
+                ['Monthly rent', formatGhc(detail.monthlyRent ?? 0)],
+                ['Due', formatGhc(detail.total_due)],
+                ['Paid', formatGhc(detail.total_paid)],
+                ['Balance', formatGhc(detail.rent_balance)],
+                ['Phone', detail.tel_number || '—'],
+                ['Email', detail.email || '—'],
+              ].map(([k, v]) => (
+                <div key={String(k)} className="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{k}</dt>
+                  <dd className="mt-1 break-all text-sm text-slate-200">{v}</dd>
+                </div>
+              ))}
+              <div className="sm:col-span-2 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Description</dt>
+                <dd className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{detail.notes || '—'}</dd>
               </div>
-            ))}
-            <div className="sm:col-span-2 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
-              <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Description</dt>
-              <dd className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{detail.notes || '—'}</dd>
-            </div>
-          </dl>
+            </dl>
+
+            {detail.currentTenancyId ? (
+              <div className="mt-6 space-y-4 border-t border-slate-800/80 pt-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">Lease documents</h3>
+                    <p className="mt-1 text-xs text-slate-500">Files attached to the active tenancy.</p>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {leaseDocs?.status === 'ACTIVE' ? (
+                      <>
+                        <Button
+                          variant="secondary"
+                          type="button"
+                          className="py-2 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRecordPayOpen(true);
+                          }}
+                        >
+                          Record payment
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          type="button"
+                          className="py-2 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRenewOpen(true);
+                          }}
+                        >
+                          Renew lease
+                        </Button>
+                        <Button
+                          variant="danger"
+                          type="button"
+                          className="py-2 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTerminateOpen(true);
+                          }}
+                        >
+                          End lease
+                        </Button>
+                      </>
+                    ) : null}
+                    <Button
+                      variant="secondary"
+                      type="button"
+                      className="py-2 text-xs"
+                      disabled={leaseDocs?.status !== 'ACTIVE'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDocsUploadOpen(true);
+                      }}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      Upload
+                    </Button>
+                  </div>
+                </div>
+                {leaseDocsLoading ? (
+                  <p className="text-sm text-slate-500">Loading documents…</p>
+                ) : !leaseDocs?.documents.length ? (
+                  <p className="text-sm text-slate-500">No documents yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-800/80 rounded-xl border border-slate-800/80">
+                    {leaseDocs.documents.map((doc) => (
+                      <li
+                        key={doc.id}
+                        className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/30 px-4 py-3 first:rounded-t-xl last:rounded-b-xl"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-100">{doc.title}</p>
+                            <p className="text-xs text-slate-500">
+                              {doc.fileType.replace(/_/g, ' ')} · {formatDisplayDate(doc.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                          <Button
+                            variant="secondary"
+                            type="button"
+                            className="py-2 text-xs"
+                            onClick={() => openDocUrl(doc.fileUrl)}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Open
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            type="button"
+                            className="py-2 text-xs text-rose-300 hover:text-rose-200"
+                            disabled={docDeletingId === doc.id}
+                            onClick={() => void handleRemoveLeaseDoc(doc.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {docDeletingId === doc.id ? '…' : 'Remove'}
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <p className="mt-6 text-sm text-slate-500">
+                Vacant room — documents attach to an active tenancy after a tenant is assigned.
+              </p>
+            )}
+          </>
         ) : null}
       </Modal>
 
@@ -443,6 +723,45 @@ export function TenanciesPage() {
           tenancies block deletion on the server.
         </p>
       </Modal>
+
+      {detail?.currentTenancyId ? (
+        <RecordPaymentModal
+          open={recordPayOpen}
+          onClose={() => setRecordPayOpen(false)}
+          tenancyId={detail.currentTenancyId}
+          onRecorded={() => void afterPaymentOrRenew()}
+        />
+      ) : null}
+
+      {detail?.currentTenancyId && leaseDocs ? (
+        <>
+          <RenewTenancyModal
+            open={renewOpen}
+            onClose={() => setRenewOpen(false)}
+            tenancyId={detail.currentTenancyId}
+            currentEndDate={leaseDocs.endDate}
+            onRenewed={() => void afterPaymentOrRenew()}
+          />
+          <TerminateTenancyModal
+            open={terminateOpen}
+            onClose={() => setTerminateOpen(false)}
+            tenancyId={detail.currentTenancyId}
+            tenantLabel={leaseDocs.tenant?.fullName?.trim() || leaseDocs.tenant?.email || 'Tenant'}
+            roomLabel={detail.room_no}
+            onTerminated={() => void afterTerminate()}
+          />
+        </>
+      ) : null}
+
+      {detail?.currentTenancyId ? (
+        <TenantDocumentUploadModal
+          open={docsUploadOpen}
+          onClose={() => setDocsUploadOpen(false)}
+          tenancyId={detail.currentTenancyId}
+          modalTitle="Upload lease document"
+          onUploaded={() => void refreshLeaseDocs()}
+        />
+      ) : null}
     </div>
   );
 }

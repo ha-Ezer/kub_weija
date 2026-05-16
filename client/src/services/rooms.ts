@@ -7,6 +7,7 @@ type RoomsRes = {
 };
 
 type NestTenancy = {
+  id?: string;
   tenant?: { fullName?: string | null; phone?: string | null; email?: string | null };
   startDate?: string | Date;
   endDate?: string | Date;
@@ -49,6 +50,27 @@ export function mapNestRoom(raw: Record<string, unknown>): Room {
     floor: raw.floor != null ? String(raw.floor) : null,
     bedrooms: raw.bedrooms != null ? Number(raw.bedrooms) : undefined,
     bathrooms: raw.bathrooms != null ? Number(raw.bathrooms) : undefined,
+    currentTenancyId: currentTenancy?.id != null ? String(currentTenancy.id) : null,
+    category: raw.category != null ? String(raw.category) : undefined,
+    toilets: raw.toilets != null ? Number(raw.toilets) : undefined,
+    sizeSqm: raw.sizeSqm != null ? Number(raw.sizeSqm) : undefined,
+    isFurnished: raw.isFurnished === true,
+    attributes:
+      raw.attributes && typeof raw.attributes === 'object' && !Array.isArray(raw.attributes)
+        ? (raw.attributes as Record<string, unknown>)
+        : undefined,
+    publicImages: Array.isArray(raw.publicImages) ? (raw.publicImages as string[]) : undefined,
+    protectedImages: Array.isArray(raw.protectedImages) ? (raw.protectedImages as string[]) : undefined,
+    publicDescription: raw.publicDescription != null ? String(raw.publicDescription) : undefined,
+    protectedDescription: raw.protectedDescription != null ? String(raw.protectedDescription) : undefined,
+    exactAddress: raw.exactAddress != null ? String(raw.exactAddress) : undefined,
+    listingContactId: raw.listingContactId != null ? String(raw.listingContactId) : undefined,
+    readyToRent: raw.readyToRent === true,
+    listedForRent: raw.listedForRent === true,
+    securityDeposit: raw.securityDeposit != null ? Number(raw.securityDeposit) : undefined,
+    availableFrom:
+      raw.availableFrom != null ? String(raw.availableFrom).split('T')[0] ?? undefined : undefined,
+    rentCurrency: raw.rentCurrency != null ? String(raw.rentCurrency) : undefined,
   };
 }
 
@@ -91,7 +113,24 @@ export type CreateRoomInput = {
   floor?: string;
   bedrooms?: number;
   bathrooms?: number;
+  toilets?: number;
+  sizeSqm?: number;
+  isFurnished?: boolean;
   description?: string;
+  category?: string;
+  attributes?: Record<string, unknown>;
+  publicImages?: string[];
+  protectedImages?: string[];
+  publicDescription?: string;
+  protectedDescription?: string;
+  exactAddress?: string;
+  listingContactId?: string;
+  readyToRent?: boolean;
+  listedForRent?: boolean;
+  securityDeposit?: number;
+  availableFrom?: string;
+  /** ISO currency for this listing when different from the organization default. */
+  rentCurrency?: string;
 };
 
 export type UpdateRoomInput = {
@@ -100,7 +139,23 @@ export type UpdateRoomInput = {
   floor?: string;
   bedrooms?: number;
   bathrooms?: number;
+  toilets?: number;
+  sizeSqm?: number;
+  isFurnished?: boolean;
   description?: string;
+  category?: string;
+  attributes?: Record<string, unknown>;
+  publicImages?: string[];
+  protectedImages?: string[];
+  publicDescription?: string;
+  protectedDescription?: string;
+  exactAddress?: string;
+  listingContactId?: string | null;
+  readyToRent?: boolean;
+  listedForRent?: boolean;
+  securityDeposit?: number;
+  availableFrom?: string | null;
+  rentCurrency?: string | null;
 };
 
 export async function fetchRooms(propertyId: string, search?: string): Promise<Room[]> {

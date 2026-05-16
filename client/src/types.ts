@@ -6,6 +6,12 @@ export type User = {
   avatarUrl?: string | null;
   isVerified?: boolean;
   isSuperAdmin: boolean;
+  /** Session owner is a super admin (platform nav + impersonation), even while acting as another user. */
+  canManagePlatform?: boolean;
+  /** Present when the signed-in session can use password auth (Google-only accounts are false). */
+  hasPassword?: boolean;
+  /** Present when a super admin is viewing the app as another account. */
+  impersonation?: { sessionOwnerId: string; sessionOwnerEmail: string } | null;
   createdAt?: string;
   memberships?: Array<{
     role: string;
@@ -78,6 +84,26 @@ export type Room = {
   floor?: string | null;
   bedrooms?: number;
   bathrooms?: number;
+  /** Marketplace / listing fields (from API when present). */
+  category?: string;
+  toilets?: number;
+  sizeSqm?: number | null;
+  isFurnished?: boolean;
+  attributes?: Record<string, unknown>;
+  publicImages?: string[];
+  protectedImages?: string[];
+  publicDescription?: string | null;
+  protectedDescription?: string | null;
+  exactAddress?: string | null;
+  listingContactId?: string | null;
+  readyToRent?: boolean;
+  listedForRent?: boolean;
+  securityDeposit?: number | null;
+  availableFrom?: string | null;
+  /** When set, public listing rent uses this ISO currency instead of the organization default. */
+  rentCurrency?: string;
+  /** Active tenancy id when occupied; used for lease documents API. */
+  currentTenancyId?: string | null;
 };
 
 export type RoomStats = {

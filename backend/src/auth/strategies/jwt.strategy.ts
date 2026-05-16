@@ -4,8 +4,10 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma';
 
+/** `sub` = effective user (data scope). `sid` = session owner (refresh row `userId`). */
 export interface JwtPayload {
   sub: string;
+  sid?: string;
   email: string;
   isSuperAdmin: boolean;
 }
@@ -24,7 +26,25 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.prisma.user.findUnique({
+    const sessionOwnerId = payload.sid ?? payload.sub;
+
+    const sessionOwner = await this.prisma.user.findUnique({
+      where: { id: sessionOwnerId },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        isSuperAdmin: true,
+        isVerified: true,
+        deletedAt: true,
+      },
+    });
+
+    if (!sessionOwner || sessionOwner.deletedAt) {
+      throw new UnauthorizedException('Session owner not found or deactivated');
+    }
+
+    const effective = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
         id: true,
@@ -36,16 +56,26 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
 
-    if (!user || user.deletedAt) {
+    if (!effective || effective.deletedAt) {
       throw new UnauthorizedException('User not found or deleted');
     }
 
+    if (payload.sub !== sessionOwnerId) {
+      if (!sessionOwner.isSuperAdmin) {
+        throw new UnauthorizedException('Invalid impersonation session');
+      }
+    }
+
+    const canManagePlatform = Boolean(sessionOwner.isSuperAdmin);
+
     return {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      isSuperAdmin: user.isSuperAdmin,
-      isVerified: user.isVerified,
+      id: effective.id,
+      email: effective.email,
+      fullName: effective.fullName,
+      isSuperAdmin: effective.isSuperAdmin,
+      isVerified: effective.isVerified,
+      sessionOwnerId: sessionOwner.id,
+      canManagePlatform,
     };
   }
 }

@@ -46,22 +46,25 @@ export class UsersController {
   async adminUpdate(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AdminUpdateUserDto,
-    @CurrentUser('id') adminId: string,
+    @CurrentUser('sessionOwnerId') adminId: string,
   ) {
     return this.usersService.adminUpdate(id, dto, adminId);
   }
 
   @Put(':id/verify')
-  @UseGuards(SuperAdminGuard)
-  async verify(@Param('id', ParseUUIDPipe) id: string) {
-    return this.usersService.verify(id);
+  async verify(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') effectiveUserId: string,
+    @CurrentUser('canManagePlatform') canManagePlatform: boolean,
+  ) {
+    return this.usersService.verifyWithAuthorization(id, { effectiveUserId, canManagePlatform });
   }
 
   @Delete(':id')
   @UseGuards(SuperAdminGuard)
   async delete(
     @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser('id') adminId: string,
+    @CurrentUser('sessionOwnerId') adminId: string,
   ) {
     return this.usersService.delete(id, adminId);
   }

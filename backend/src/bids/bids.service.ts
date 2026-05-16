@@ -10,6 +10,7 @@ import { Role, BidStatus, VacancyAdStatus, Prisma } from '@prisma/client';
 import { CreateBidDto, UpdateBidDto, BidQueryDto, ConfirmWinnerDto } from './dto';
 import { NotificationsService } from '../notifications';
 import { TenanciesService } from '../tenancies';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 
 @Injectable()
 export class BidsService {
@@ -17,10 +18,15 @@ export class BidsService {
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
     private tenanciesService: TenanciesService,
+    private featureFlags: FeatureFlagsService,
   ) {}
 
   async create(dto: CreateBidDto, userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
+
+    if (!user?.isSuperAdmin && !(await this.featureFlags.isEnabled('agent_bidding'))) {
+      throw new ForbiddenException('Agent bidding is temporarily disabled');
+    }
 
     const agentMembership = await this.prisma.organizationMember.findFirst({
       where: { userId, role: Role.REAL_ESTATE_AGENT },
@@ -86,7 +92,7 @@ export class BidsService {
           select: {
             askingRent: true,
             createdById: true,
-            room: { select: { roomNumber: true } },
+            room: { select: { id: true, roomNumber: true } },
           },
         },
       },
@@ -99,6 +105,7 @@ export class BidsService {
       recipientUserId: vacancyAd.createdById,
       agentName,
       roomNumber: vacancyAd.room.roomNumber,
+      roomId: vacancyAd.roomId,
       bidId: bid.id,
       vacancyAdId: vacancyAd.id,
       proposedRent: dto.proposedRent,
@@ -239,7 +246,9 @@ export class BidsService {
     await this.notificationsService.notifyBidAccepted({
       recipientUserId: bid.agentId,
       roomNumber: bid.vacancyAd.room.roomNumber,
+      roomId: bid.vacancyAd.roomId,
       bidId,
+      vacancyAdId: bid.vacancyAdId,
     });
 
     return accepted;
@@ -286,6 +295,9 @@ export class BidsService {
     await this.notificationsService.notifyBidRejected({
       recipientUserId: bid.agentId,
       roomNumber: bid.vacancyAd.room.roomNumber,
+      roomId: bid.vacancyAd.roomId,
+      vacancyAdId: bid.vacancyAdId,
+      bidId,
     });
 
     return rejected;
@@ -378,6 +390,7 @@ export class BidsService {
               status: true,
               room: {
                 select: {
+                  id: true,
                   roomNumber: true,
                   bedrooms: true,
                   images: true,
@@ -523,9 +536,11 @@ export class BidsService {
     await this.notificationsService.notifyDealConfirmedForAgent({
       recipientUserId: bid.agentId,
       roomNumber: room.roomNumber,
+      roomId: room.id,
       bidId,
       tenancyId: tenancy.id,
       commission,
+      vacancyAdId: bid.vacancyAdId,
     });
 
     return {

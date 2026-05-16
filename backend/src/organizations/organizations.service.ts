@@ -53,7 +53,36 @@ export class OrganizationsService {
     return organization;
   }
 
-  async findAllForUser(userId: string) {
+  async findAllForUser(userId: string, platformScope = false) {
+    if (platformScope) {
+      const orgs = await this.prisma.organization.findMany({
+        where: { deletedAt: null },
+        orderBy: { name: 'asc' },
+        include: {
+          _count: {
+            select: {
+              properties: true,
+              members: true,
+            },
+          },
+        },
+      });
+
+      return orgs.map((o) => ({
+        id: o.id,
+        name: o.name,
+        slug: o.slug,
+        currency: o.currency,
+        timezone: o.timezone,
+        logoUrl: o.logoUrl,
+        createdAt: o.createdAt,
+        updatedAt: o.updatedAt,
+        role: 'PLATFORM',
+        propertyCount: o._count.properties,
+        memberCount: o._count.members,
+      }));
+    }
+
     const memberships = await this.prisma.organizationMember.findMany({
       where: { userId, organization: { deletedAt: null } },
       include: {

@@ -6,6 +6,7 @@ import { acceptInviteToken, fetchInviteByToken, type InvitePreview } from '../se
 import { ApiError } from '../lib/api';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { AppPageBackdrop } from '../components/AppPageBackdrop';
 
 export function InvitePage() {
   const { token } = useParams<{ token: string }>();
@@ -58,14 +59,18 @@ export function InvitePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-sm text-slate-500">Loading invitation…</div>
+      <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-950 text-sm text-slate-500">
+        <AppPageBackdrop variant="subtle" radialPreset="app" />
+        <span className="relative z-10">Loading invitation…</span>
+      </div>
     );
   }
 
   if (error || !invite) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-slate-950 px-4">
-        <Card className="w-full max-w-md border-slate-800/80 p-6">
+      <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-950 px-4">
+        <AppPageBackdrop variant="subtle" radialPreset="app" />
+        <Card className="relative z-10 w-full max-w-md border-slate-800/80 p-6">
           <h1 className="text-lg font-semibold text-white">Invitation unavailable</h1>
           <p className="mt-2 text-sm text-slate-400">{error || 'This link is not valid.'}</p>
           <Button variant="secondary" className="mt-6 w-full" onClick={() => nav('/login')}>
@@ -80,9 +85,10 @@ export function InvitePage() {
     user && invite.email.toLowerCase() === user.email?.toLowerCase();
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-slate-950 px-4 py-12">
-      <Card className="w-full max-w-lg border-slate-800/80 p-6">
-        <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-400/90">Tenancy 360</p>
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-950 px-4 py-12">
+      <AppPageBackdrop variant="subtle" radialPreset="app" />
+      <Card className="relative z-10 w-full max-w-lg border-slate-800/80 p-6">
+        <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-400/90">Kivah</p>
         <h1 className="mt-2 text-2xl font-bold text-white">You&apos;re invited</h1>
         <p className="mt-2 text-sm text-slate-400">
           <span className="font-medium text-slate-200">{invite.inviter.fullName ?? 'Someone'}</span> invited{' '}

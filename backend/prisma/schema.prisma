@@ -1,4 +1,4 @@
-// Tenancy 360 - Multi-tenant Property Management Platform
+// Kivah - Property Operations & Vacancy Marketplace Platform
 // Database: PostgreSQL
 
 generator client {
@@ -19,7 +19,26 @@ enum Role {
   PROPERTY_OWNER
   PROPERTY_MANAGER
   TENANT
-  REAL_ESTATE_AGENT
+  REAL_ESTATE_AGENT // Deprecated - kept for migration
+  SEEKER // Public marketplace users
+}
+
+enum StaffType {
+  MANAGER
+  AGENT
+}
+
+enum PropertyCategory {
+  APARTMENT
+  HOUSE
+  STUDIO
+  OFFICE
+  SHOP
+  EVENT_CENTER
+  WAREHOUSE
+  HOSTEL
+  LAND
+  SHORT_STAY
 }
 
 enum Currency {
@@ -67,6 +86,21 @@ enum VacancyAdStatus {
   EXPIRED
 }
 
+enum TokenPurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ViewingRequestStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  COMPLETED
+  CANCELLED
+}
+
 enum NotificationType {
   TENANCY_EXPIRY
   BALANCE_OVERDUE
@@ -77,6 +111,14 @@ enum NotificationType {
   BID_SUBMITTED
   BID_REJECTED
   INVITE
+  VACANCY_PUBLISHED
+  CONTACT_UNLOCKED
+  VIEWING_REQUEST
+  VIEWING_CONFIRMED
+  VIEWING_DECLINED
+  VIEWING_REMINDER
+  CONTACT_UNLOCK_EXPIRED
+  TOKEN_PURCHASED
 }
 
 enum NotificationChannel {
@@ -97,6 +139,10 @@ enum AuditAction {
   ACCEPT_INVITE
   PAYMENT
   STATUS_CHANGE
+  IMPERSONATE_START
+  IMPERSONATE_END
+  TOKEN_PURCHASE
+  CONTACT_UNLOCK
 }
 
 // ============================================================
@@ -104,92 +150,116 @@ enum AuditAction {
 // ============================================================
 
 model Organization {
-  id          String    @id @default(uuid())
-  name        String
-  slug        String    @unique
-  currency    Currency  @default(GHS)
-  timezone    String    @default("Africa/Accra")
-  logoUrl     String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
+  id        String    @id @default(uuid())
+  name      String
+  slug      String    @unique
+  currency  Currency  @default(GHS)
+  timezone  String    @default("Africa/Accra")
+  logoUrl   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   // Relations
-  members         OrganizationMember[]
-  properties      Property[]
-  invites         Invite[]
-  announcements   Announcement[]
+  members       OrganizationMember[]
+  properties    Property[]
+  invites       Invite[]
+  announcements Announcement[]
 
   @@map("organizations")
 }
 
 model User {
-  id            String    @id @default(uuid())
-  email         String    @unique
-  passwordHash  String? // Nullable for Google OAuth users
-  googleId      String?   @unique
-  fullName      String?
-  phone         String?
-  avatarUrl     String?
-  isVerified    Boolean   @default(false)
-  isSuperAdmin  Boolean   @default(false)
-  /// Agent UI: saved vacancy searches and similar (JSON).
-  preferences   Json      @default("{}")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  deletedAt     DateTime?
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String?
+  googleId     String?   @unique
+  fullName     String?
+  phone        String?
+  avatarUrl    String?
+  isVerified   Boolean   @default(false)
+  isSuperAdmin Boolean   @default(false)
+  preferences  Json      @default("{}")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
 
   // Relations
   memberships              OrganizationMember[]
   refreshTokens            RefreshToken[]
-  invitesSent              Invite[]              @relation("InviterRelation")
-  invitesReceived          Invite[]              @relation("InviteeRelation")
-  tenancies                 Tenancy[]
-  ticketsCreated           Ticket[]              @relation("TicketCreator")
+  invitesSent              Invite[]             @relation("InviterRelation")
+  invitesReceived          Invite[]             @relation("InviteeRelation")
+  tenancies                Tenancy[]
+  ticketsCreated           Ticket[]             @relation("TicketCreator")
   ticketComments           TicketComment[]
   bids                     Bid[]
-  bidsAccepted             Bid[]                 @relation("BidAcceptedBy")
+  bidsAccepted             Bid[]                @relation("BidAcceptedBy")
+  tenancyDocumentsUploaded TenancyDocument[]    @relation("TenancyDocumentUploader")
+  tenancyPaymentsRecorded  TenancyPayment[]     @relation("TenancyPaymentRecorder")
   notifications            Notification[]
   auditLogs                AuditLog[]
   announcementsSent        Announcement[]
   announcementReads        AnnouncementRead[]
   propertyManagerRoles     PropertyManager[]
-  propertyManagersInvited  PropertyManager[]     @relation("PropertyManagerInvitedBy")
-  vacancyAdsCreated        VacancyAd[]           @relation("VacancyAdCreator")
+  propertyManagersInvited  PropertyManager[]    @relation("PropertyManagerInvitedBy")
+  vacancyAdsCreated        VacancyAd[]          @relation("VacancyAdCreator")
+  actingAsInRefreshTokens  RefreshToken[]       @relation("ActingAsRefreshToken")
+  featureFlagsUpdated      FeatureFlag[]
+  // Marketplace relations
+  listingContactFor        Room[]               @relation("ListingContact")
+  tokenBalance             UserTokenBalance?
+  tokenPurchases           TokenPurchase[]
+  contactUnlocks           ContactUnlock[]
+  viewingRequestsAsSeeker  ViewingRequest[]     @relation("ViewingSeeker")
+  viewingRequestsAsContact ViewingRequest[]     @relation("ViewingContact")
 
   @@map("users")
 }
 
 model OrganizationMember {
-  id             String       @id @default(uuid())
+  id             String   @id @default(uuid())
   organizationId String
   userId         String
   role           Role
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   // Relations
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // One user can have one role per organization
   @@unique([organizationId, userId])
   @@map("organization_members")
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
-  userId    String
-  token     String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id             String   @id @default(uuid())
+  userId         String
+  actingAsUserId String?
+  token          String   @unique
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
 
   // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actingAsUser User? @relation("ActingAsRefreshToken", fields: [actingAsUserId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([actingAsUserId])
   @@map("refresh_tokens")
+}
+
+model FeatureFlag {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  enabled     Boolean  @default(false)
+  description String?
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("feature_flags")
 }
 
 // ============================================================
@@ -197,20 +267,18 @@ model RefreshToken {
 // ============================================================
 
 model Invite {
-  id             String    @id @default(uuid())
-  email          String
-  token          String    @unique
-  role           Role
-  organizationId String
-  propertyId     String? // For property manager invites
-  roomId         String? // For tenant invites
-  inviterId      String
-  inviteeId      String? // Set when invite is accepted
-  expiresAt      DateTime
-  consumedAt     DateTime?
-  createdAt      DateTime  @default(now())
-
-  /// Lease terms for tenant room invites (set by POST /invites/tenant). Used when the invite is accepted.
+  id                  String    @id @default(uuid())
+  email               String
+  token               String    @unique
+  role                Role
+  organizationId      String
+  propertyId          String?
+  roomId              String?
+  inviterId           String
+  inviteeId           String?
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime  @default(now())
   tenantInvitePayload Json?
 
   // Relations
@@ -235,6 +303,7 @@ model Property {
   name           String
   address        String?
   city           String?
+  district       String?
   country        String    @default("Ghana")
   description    String?
   amenities      String[]  @default([])
@@ -256,13 +325,15 @@ model Property {
   @@map("properties")
 }
 
+/// Property staff (managers and agents assigned to properties)
 model PropertyManager {
-  id               String   @id @default(uuid())
+  id               String    @id @default(uuid())
   propertyId       String
   userId           String
-  columnVisibility Json     @default("{}") // Which columns this manager can see
+  staffType        StaffType @default(MANAGER)
+  columnVisibility Json      @default("{}")
   invitedById      String?
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
 
   // Relations
   property  Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
@@ -273,34 +344,61 @@ model PropertyManager {
   @@map("property_managers")
 }
 
+/// Rooms/Units - the core listable entity
 model Room {
-  id              String    @id @default(uuid())
-  propertyId      String
-  roomNumber      String
-  floor           String?
-  bedrooms        Int       @default(1)
-  bathrooms       Int       @default(1)
-  sizeSqm         Float?
-  isFurnished     Boolean   @default(false)
-  monthlyRent     Decimal   @db.Decimal(12, 2)
-  description     String?
-  amenities       String[]  @default([])
-  images          String[]  @default([])
-  readyToRent     Boolean   @default(false)
-  advertisedUntil DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  deletedAt       DateTime?
+  id          String           @id @default(uuid())
+  propertyId  String
+  roomNumber  String
+  category    PropertyCategory @default(APARTMENT)
+  floor       String?
+  bedrooms    Int              @default(1)
+  bathrooms   Int              @default(1)
+  toilets     Int              @default(1)
+  sizeSqm     Float?
+  isFurnished Boolean          @default(false)
+  monthlyRent Decimal          @db.Decimal(12, 2)
+  /// When set, public rent is shown/filtered in this ISO currency; when null, uses the property organization default.
+  rentCurrency Currency?
+  description String?
+  amenities   String[]         @default([])
+  images      String[]         @default([])
+  /// Category-specific metadata (kitchen, parking, etc.) - see PropertyCategory docs
+  attributes  Json             @default("{}")
+
+  // Listing fields
+  readyToRent          Boolean   @default(false)
+  listedForRent        Boolean   @default(false)
+  listingExpiresAt     DateTime?
+  advertisedUntil      DateTime? // Legacy field
+  publicImages         String[]  @default([])
+  protectedImages      String[]  @default([])
+  publicDescription    String?
+  protectedDescription String?
+  exactAddress         String?
+  coordinates          Json? // { lat: number, lng: number }
+  listingContactId     String?
+  securityDeposit      Decimal?  @db.Decimal(12, 2)
+  availableFrom        DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   // Relations
-  property  Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  tenancies Tenancy[]
-  invites   Invite[]
-  tickets   Ticket[]
-  vacancyAd VacancyAd?
+  property        Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  listingContact  User?            @relation("ListingContact", fields: [listingContactId], references: [id], onDelete: SetNull)
+  tenancies       Tenancy[]
+  invites         Invite[]
+  tickets         Ticket[]
+  vacancyAd       VacancyAd? // Legacy bidding system
+  contactUnlocks  ContactUnlock[]
+  viewingRequests ViewingRequest[]
 
   @@unique([propertyId, roomNumber])
   @@index([propertyId])
+  @@index([category])
+  @@index([monthlyRent])
+  @@index([listedForRent])
   @@map("rooms")
 }
 
@@ -309,32 +407,33 @@ model Room {
 // ============================================================
 
 model Tenancy {
-  id           String        @id @default(uuid())
-  roomId       String
-  tenantId     String
-  startDate    DateTime
-  endDate      DateTime
-  monthlyRent  Decimal       @db.Decimal(12, 2)
-  totalDue     Decimal       @db.Decimal(12, 2) @default(0)
-  totalPaid    Decimal       @db.Decimal(12, 2) @default(0)
-  deposit      Decimal       @db.Decimal(12, 2) @default(0)
-  status       TenancyStatus @default(ACTIVE)
-  notes        String?
+  id          String        @id @default(uuid())
+  roomId      String
+  tenantId    String
+  startDate   DateTime
+  endDate     DateTime
+  monthlyRent Decimal       @db.Decimal(12, 2)
+  totalDue    Decimal       @default(0) @db.Decimal(12, 2)
+  totalPaid   Decimal       @default(0) @db.Decimal(12, 2)
+  deposit     Decimal       @default(0) @db.Decimal(12, 2)
+  status      TenancyStatus @default(ACTIVE)
+  notes       String?
 
-  // Legacy fields from KUB Weija (for migration)
+  // Legacy fields
   telNumber   String?
   ecgMeterNo  String?
   tenantEmail String?
   linkToInfo  String?
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   terminatedAt DateTime?
 
   // Relations
   room      Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
   tenant    User              @relation(fields: [tenantId], references: [id])
   documents TenancyDocument[]
+  payments  TenancyPayment[]
   tickets   Ticket[]
 
   @@index([roomId])
@@ -344,17 +443,37 @@ model Tenancy {
 }
 
 model TenancyDocument {
-  id        String   @id @default(uuid())
-  tenancyId String
-  title     String
-  fileUrl   String
-  fileType  String // 'lease', 'id', 'receipt', 'other'
-  createdAt DateTime @default(now())
+  id               String   @id @default(uuid())
+  tenancyId        String
+  title            String
+  fileUrl          String
+  fileType         String
+  uploadedByUserId String?
+  createdAt        DateTime @default(now())
 
   // Relations
-  tenancy Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  tenancy    Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation("TenancyDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
 
+  @@index([tenancyId])
   @@map("tenancy_documents")
+}
+
+model TenancyPayment {
+  id           String   @id @default(uuid())
+  tenancyId    String
+  amount       Decimal  @db.Decimal(12, 2)
+  reference    String?
+  notes        String?
+  recordedAt   DateTime @default(now())
+  recordedById String?
+
+  tenancy    Tenancy @relation(fields: [tenancyId], references: [id], onDelete: Cascade)
+  recordedBy User?   @relation("TenancyPaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([tenancyId])
+  @@index([recordedAt])
+  @@map("tenancy_payments")
 }
 
 // ============================================================
@@ -402,7 +521,7 @@ model TicketComment {
 }
 
 // ============================================================
-// BIDDING & VACANCIES
+// LEGACY BIDDING & VACANCIES (Deprecated - kept for migration)
 // ============================================================
 
 model Bid {
@@ -421,9 +540,9 @@ model Bid {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  vacancyAd    VacancyAd @relation(fields: [vacancyAdId], references: [id], onDelete: Cascade)
-  agent        User      @relation(fields: [agentId], references: [id])
-  acceptedBy   User?     @relation("BidAcceptedBy", fields: [acceptedById], references: [id])
+  vacancyAd    VacancyAd  @relation(fields: [vacancyAdId], references: [id], onDelete: Cascade)
+  agent        User       @relation(fields: [agentId], references: [id])
+  acceptedBy   User?      @relation("BidAcceptedBy", fields: [acceptedById], references: [id])
   wonVacancyAd VacancyAd? @relation("WinningVacancyAd")
 
   @@index([vacancyAdId])
@@ -437,7 +556,7 @@ model VacancyAd {
   roomId                 String          @unique
   createdById            String
   askingRent             Decimal         @db.Decimal(12, 2)
-  agentCommission        Decimal         @db.Decimal(12, 2) @default(0)
+  agentCommission        Decimal         @default(0) @db.Decimal(12, 2)
   isCommissionPercentage Boolean         @default(false)
   description            String?
   requirements           String[]        @default([])
@@ -448,13 +567,119 @@ model VacancyAd {
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 
-  room       Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  createdBy  User @relation("VacancyAdCreator", fields: [createdById], references: [id])
-  winningBid Bid? @relation("WinningVacancyAd", fields: [winningBidId], references: [id])
+  room       Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  createdBy  User  @relation("VacancyAdCreator", fields: [createdById], references: [id])
+  winningBid Bid?  @relation("WinningVacancyAd", fields: [winningBidId], references: [id])
   bids       Bid[]
 
   @@index([status])
   @@map("vacancy_ads")
+}
+
+// ============================================================
+// TOKEN ECONOMY (Kivah Marketplace)
+// ============================================================
+
+/// Token packs available for purchase
+model TokenPack {
+  id            String   @id @default(uuid())
+  name          String
+  tokenCount    Int
+  priceAmount   Decimal  @db.Decimal(12, 2)
+  priceCurrency Currency @default(GHS)
+  isActive      Boolean  @default(true)
+  description   String?
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchases TokenPurchase[]
+
+  @@map("token_packs")
+}
+
+/// Token purchases by users
+model TokenPurchase {
+  id               String              @id @default(uuid())
+  userId           String
+  packId           String
+  tokenCount       Int
+  amountPaid       Decimal             @db.Decimal(12, 2)
+  currency         Currency            @default(GHS)
+  paymentReference String?
+  paymentProvider  String?
+  status           TokenPurchaseStatus @default(PENDING)
+  completedAt      DateTime?
+  createdAt        DateTime            @default(now())
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pack TokenPack @relation(fields: [packId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([status])
+  @@map("token_purchases")
+}
+
+/// User token balances (one per user)
+model UserTokenBalance {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  balance        Int      @default(0)
+  totalPurchased Int      @default(0)
+  totalSpent     Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_token_balances")
+}
+
+/// Contact unlocks (when seeker pays token to view contact info)
+model ContactUnlock {
+  id          String   @id @default(uuid())
+  seekerId    String
+  roomId      String
+  tokensSpent Int      @default(1)
+  unlockedAt  DateTime @default(now())
+  expiresAt   DateTime
+
+  seeker          User             @relation(fields: [seekerId], references: [id], onDelete: Cascade)
+  room            Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  viewingRequests ViewingRequest[]
+
+  @@unique([seekerId, roomId])
+  @@index([seekerId])
+  @@index([roomId])
+  @@index([expiresAt])
+  @@map("contact_unlocks")
+}
+
+/// Viewing requests (seeker requests property viewing after unlocking)
+model ViewingRequest {
+  id              String               @id @default(uuid())
+  unlockId        String
+  seekerId        String
+  roomId          String
+  contactUserId   String
+  proposedDate    DateTime
+  message         String?
+  status          ViewingRequestStatus @default(PENDING)
+  responseMessage String?
+  counterDate     DateTime?
+  respondedAt     DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  unlock      ContactUnlock @relation(fields: [unlockId], references: [id], onDelete: Cascade)
+  seeker      User          @relation("ViewingSeeker", fields: [seekerId], references: [id], onDelete: Cascade)
+  room        Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  contactUser User          @relation("ViewingContact", fields: [contactUserId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId])
+  @@index([contactUserId])
+  @@index([roomId])
+  @@index([status])
+  @@map("viewing_requests")
 }
 
 // ============================================================
@@ -468,7 +693,7 @@ model Notification {
   channel   NotificationChannel
   title     String
   body      String
-  data      Json? // Additional payload
+  data      Json?
   readAt    DateTime?
   sentAt    DateTime?
   createdAt DateTime            @default(now())
@@ -540,7 +765,7 @@ model AuditLog {
   userId         String?
   userEmail      String
   action         AuditAction
-  entityType     String // 'room', 'tenancy', 'property', etc.
+  entityType     String
   entityId       String?
   organizationId String?
   previousState  Json?

@@ -10,7 +10,7 @@ export function ComingSoonPage({ title, workUnits }: Props) {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">{title}</h1>
-        <p className="mt-1 text-sm text-slate-400">This area is defined in the Tenancy 360 work-unit plan and will wire to the API next.</p>
+        <p className="mt-1 text-sm text-slate-400">This feature is coming soon to Kivah.</p>
       </div>
       <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
         {workUnits ? (

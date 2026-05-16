@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchRooms } from '../services/rooms';
 import { createTicket, type TicketPriority } from '../services/tickets';
+import { uploadFileToTicketsFolder } from '../services/uploads';
 import type { Room } from '../types';
 import { Modal } from './ui/Modal';
 import { Button } from './ui/Button';
@@ -13,6 +14,9 @@ const PRIORITIES: { v: TicketPriority; label: string }[] = [
   { v: 'HIGH', label: 'High' },
   { v: 'URGENT', label: 'Urgent' },
 ];
+
+const MAX_ATTACHMENTS = 25;
+const MAX_BYTES = 12 * 1024 * 1024;
 
 export type TicketRoomOption = { id: string; label: string };
 
@@ -26,13 +30,18 @@ type Props = {
   onCreated?: () => void;
 };
 
+type PendingFile = { id: string; file: File };
+
 export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCreated }: Props) {
   const toast = useToast();
   const qc = useQueryClient();
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [roomId, setRoomId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TicketPriority>('MEDIUM');
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const useFetchedRooms = !roomOptions && Boolean(propertyId);
@@ -57,6 +66,7 @@ export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCr
       setTitle('');
       setDescription('');
       setPriority('MEDIUM');
+      setPendingFiles([]);
     }
   }, [open]);
 
@@ -64,6 +74,26 @@ export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCr
     if (!open || options.length !== 1) return;
     setRoomId(options[0]!.id);
   }, [open, options]);
+
+  function addFiles(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    const incoming = Array.from(fileList);
+    setPendingFiles((prev) => {
+      const next = [...prev];
+      for (const file of incoming) {
+        if (file.size > MAX_BYTES) {
+          toast.push(`${file.name} is too large (max 12 MB)`, 'error');
+          continue;
+        }
+        if (next.length >= MAX_ATTACHMENTS) {
+          toast.push(`You can attach at most ${MAX_ATTACHMENTS} files.`, 'error');
+          break;
+        }
+        next.push({ id: crypto.randomUUID(), file });
+      }
+      return next;
+    });
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -73,20 +103,26 @@ export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCr
     }
     setSubmitting(true);
     try {
+      const attachmentUrls: string[] = [];
+      for (const { file } of pendingFiles) {
+        const { fileUrl } = await uploadFileToTicketsFolder(file);
+        attachmentUrls.push(fileUrl);
+      }
       await createTicket({
         roomId,
         title: title.trim(),
         description: description.trim() || undefined,
         priority,
+        ...(attachmentUrls.length ? { attachments: attachmentUrls } : {}),
       });
-      toast.push('Ticket created', 'success');
+      toast.push('Issue created', 'success');
       await qc.invalidateQueries({ queryKey: ['tickets-grouped'] });
       await qc.invalidateQueries({ queryKey: ['tickets-my'] });
       await qc.invalidateQueries({ queryKey: ['ticket'] });
       onCreated?.();
       onClose();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : 'Could not create ticket', 'error');
+      toast.push(err instanceof Error ? err.message : 'Could not create issue', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -95,7 +131,7 @@ export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCr
   const showLoading = useFetchedRooms && roomsLoading;
 
   return (
-    <Modal open={open} title="New maintenance ticket" onClose={onClose} wide>
+    <Modal open={open} title="New maintenance issue" onClose={onClose} wide>
       {showLoading ? (
         <p className="text-sm text-slate-500">Loading rooms…</p>
       ) : options.length === 0 ? (
@@ -140,6 +176,85 @@ export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCr
               placeholder="Details for the maintenance team…"
             />
           </label>
+
+          <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Attachments (optional)</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Photos or PDFs. Files upload when you create the issue. Max {MAX_ATTACHMENTS} files, 12 MB each.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => {
+                    addFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,application/pdf,.doc,.docx"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    addFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="whitespace-nowrap text-xs sm:text-sm"
+                  disabled={submitting || pendingFiles.length >= MAX_ATTACHMENTS}
+                  onClick={() => cameraInputRef.current?.click()}
+                >
+                  Take photo
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="whitespace-nowrap text-xs sm:text-sm"
+                  disabled={submitting || pendingFiles.length >= MAX_ATTACHMENTS}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Add files
+                </Button>
+              </div>
+            </div>
+            {pendingFiles.length === 0 ? (
+              <p className="text-xs text-slate-600">No files selected.</p>
+            ) : (
+              <ul className="space-y-2">
+                {pendingFiles.map((p) => (
+                  <li
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-slate-900/50 px-3 py-2 text-sm"
+                  >
+                    <span className="truncate text-slate-300" title={p.file.name}>
+                      {p.file.name}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="shrink-0 text-rose-300 hover:text-rose-200"
+                      disabled={submitting}
+                      onClick={() => setPendingFiles((prev) => prev.filter((x) => x.id !== p.id))}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           <label className="block space-y-1.5">
             <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Priority</span>
             <select
@@ -156,7 +271,7 @@ export function CreateTicketModal({ open, onClose, propertyId, roomOptions, onCr
           </label>
           <div className="flex flex-wrap gap-2 pt-2">
             <Button variant="primary" type="submit" disabled={submitting}>
-              {submitting ? 'Creating…' : 'Create ticket'}
+              {submitting ? 'Creating…' : 'Create issue'}
             </Button>
             <Button variant="ghost" type="button" disabled={submitting} onClick={onClose}>
               Cancel

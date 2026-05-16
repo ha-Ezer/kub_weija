@@ -1,0 +1,5 @@
+-- AlterEnum
+ALTER TYPE "NotificationType" ADD VALUE 'VIEWING_REMINDER';
+
+-- AlterEnum
+ALTER TYPE "NotificationType" ADD VALUE 'CONTACT_UNLOCK_EXPIRED';

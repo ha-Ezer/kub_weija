@@ -194,6 +194,50 @@ export class PropertiesService {
     }));
   }
 
+  async getListingContactCandidates(propertyId: string, userId: string) {
+    await this.verifyPropertyAccess(propertyId, userId);
+    const property = await this.prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { organizationId: true },
+    });
+    if (!property) {
+      throw new NotFoundException('Property not found');
+    }
+
+    const owners = await this.prisma.organizationMember.findMany({
+      where: { organizationId: property.organizationId, role: Role.PROPERTY_OWNER },
+      include: { user: { select: { id: true, email: true, fullName: true } } },
+    });
+
+    const managerRows = await this.prisma.propertyManager.findMany({
+      where: { propertyId },
+      include: { user: { select: { id: true, email: true, fullName: true } } },
+    });
+
+    const map = new Map<string, { id: string; email: string; fullName: string | null; role: string }>();
+    for (const m of owners) {
+      if (m.user) {
+        map.set(m.user.id, {
+          id: m.user.id,
+          email: m.user.email,
+          fullName: m.user.fullName,
+          role: 'PROPERTY_OWNER',
+        });
+      }
+    }
+    for (const pm of managerRows) {
+      if (!pm.user || map.has(pm.user.id)) continue;
+      map.set(pm.user.id, {
+        id: pm.user.id,
+        email: pm.user.email,
+        fullName: pm.user.fullName,
+        role: 'PROPERTY_MANAGER',
+      });
+    }
+
+    return [...map.values()].sort((a, b) => (a.fullName || a.email).localeCompare(b.fullName || b.email));
+  }
+
   async updateManagerVisibility(
     propertyId: string,
     managerId: string,

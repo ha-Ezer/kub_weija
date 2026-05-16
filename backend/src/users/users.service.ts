@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma';
 import { UpdateUserDto, AdminUpdateUserDto } from './dto';
 
@@ -96,9 +97,23 @@ export class UsersService {
   }
 
   async updateProfile(userId: string, dto: UpdateUserDto) {
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.fullName !== undefined) {
+      const t = dto.fullName.trim();
+      data.fullName = t === '' ? null : t;
+    }
+    if (dto.phone !== undefined) {
+      const t = dto.phone.trim();
+      data.phone = t === '' ? null : t;
+    }
+    if (dto.avatarUrl !== undefined) {
+      const t = dto.avatarUrl.trim();
+      data.avatarUrl = t === '' ? null : t;
+    }
+
     const user = await this.prisma.user.update({
       where: { id: userId },
-      data: dto,
+      data,
       select: {
         id: true,
         email: true,
@@ -147,8 +162,42 @@ export class UsersService {
     return { message: 'User deleted successfully' };
   }
 
-  async verify(userId: string) {
-    const user = await this.prisma.user.update({
+  /**
+   * Super admins may verify anyone. Property owners and property managers may verify users who are
+   * tenants in their organization, or who hold a tenancy on a property they own or manage.
+   */
+  async verifyWithAuthorization(
+    targetUserId: string,
+    actor: { effectiveUserId: string; canManagePlatform: boolean },
+  ) {
+    const target = await this.prisma.user.findFirst({
+      where: { id: targetUserId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (actor.canManagePlatform) {
+      return this.markUserVerified(targetUserId);
+    }
+
+    if (actor.effectiveUserId === targetUserId) {
+      throw new ForbiddenException('You cannot verify your own account here');
+    }
+
+    const allowed = await this.canOrgStaffVerifyUser(actor.effectiveUserId, targetUserId);
+    if (!allowed) {
+      throw new ForbiddenException(
+        'You can only verify tenants linked to organizations or properties you manage',
+      );
+    }
+
+    return this.markUserVerified(targetUserId);
+  }
+
+  private async markUserVerified(userId: string) {
+    return this.prisma.user.update({
       where: { id: userId },
       data: { isVerified: true },
       select: {
@@ -157,7 +206,64 @@ export class UsersService {
         isVerified: true,
       },
     });
+  }
 
-    return user;
+  private async canOrgStaffVerifyUser(actorId: string, targetId: string): Promise<boolean> {
+    const orgBridge = await this.prisma.organizationMember.findFirst({
+      where: {
+        userId: actorId,
+        role: { in: [Role.PROPERTY_OWNER, Role.PROPERTY_MANAGER] },
+        organization: {
+          members: {
+            some: {
+              userId: targetId,
+              role: Role.TENANT,
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (orgBridge) return true;
+
+    const leaseAccess = await this.prisma.tenancy.findFirst({
+      where: {
+        tenantId: targetId,
+        room: {
+          deletedAt: null,
+          property: {
+            OR: [
+              {
+                organization: {
+                  members: {
+                    some: {
+                      userId: actorId,
+                      role: Role.PROPERTY_OWNER,
+                    },
+                  },
+                },
+              },
+              {
+                organization: {
+                  members: {
+                    some: {
+                      userId: actorId,
+                      role: Role.PROPERTY_MANAGER,
+                    },
+                  },
+                },
+              },
+              {
+                propertyManagers: {
+                  some: { userId: actorId },
+                },
+              },
+            ],
+          },
+        },
+      },
+      select: { id: true },
+    });
+    return Boolean(leaseAccess);
   }
 }

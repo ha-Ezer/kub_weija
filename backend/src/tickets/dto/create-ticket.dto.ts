@@ -1,4 +1,4 @@
-import { IsString, IsUUID, IsOptional, IsEnum, IsArray } from 'class-validator';
+import { ArrayMaxSize, IsString, IsUUID, IsOptional, IsEnum, IsArray } from 'class-validator';
 import { TicketPriority } from '@prisma/client';
 
 export class CreateTicketDto {
@@ -18,6 +18,7 @@ export class CreateTicketDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(25)
   @IsString({ each: true })
   attachments?: string[];
 }

@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -39,7 +40,15 @@ export class AuthService {
     if (invite.email.toLowerCase() !== dto.email.toLowerCase()) {
       throw new BadRequestException('Email does not match invitation');
     }
-    const result = await this.register(dto);
+    const fullName = dto.fullName?.trim();
+    const phone = dto.phone?.trim();
+    if (!fullName) {
+      throw new BadRequestException('Full name is required');
+    }
+    if (!phone) {
+      throw new BadRequestException('Phone number is required');
+    }
+    const result = await this.register({ ...dto, fullName, phone });
     await this.invitesService.accept(inviteToken, result.user.id);
     return result;
   }
@@ -74,18 +83,7 @@ export class AuthService {
       },
     });
 
-    const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        isVerified: user.isVerified,
-        isSuperAdmin: user.isSuperAdmin,
-      },
-      ...tokens,
-    };
+    return this.issueAuthSession(user.id, user.id);
   }
 
   async login(dto: LoginDto) {
@@ -116,22 +114,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
-
     void this.auditService
       .logAuth(AuditAction.LOGIN, user.id, user.email)
       .catch(() => {});
 
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        isVerified: user.isVerified,
-        isSuperAdmin: user.isSuperAdmin,
-      },
-      ...tokens,
-    };
+    return this.issueAuthSession(user.id, user.id);
   }
 
   async refreshToken(refreshToken: string) {
@@ -155,22 +142,17 @@ export class AuthService {
 
     await this.prisma.refreshToken.delete({ where: { id: storedToken.id } });
 
-    const tokens = await this.generateTokens(
-      storedToken.user.id,
-      storedToken.user.email,
-      storedToken.user.isSuperAdmin,
-    );
+    const sessionOwnerId = storedToken.userId;
+    const effectiveUserId = storedToken.actingAsUserId ?? storedToken.userId;
 
-    return {
-      user: {
-        id: storedToken.user.id,
-        email: storedToken.user.email,
-        fullName: storedToken.user.fullName,
-        isVerified: storedToken.user.isVerified,
-        isSuperAdmin: storedToken.user.isSuperAdmin,
-      },
-      ...tokens,
-    };
+    const effective = await this.prisma.user.findUnique({
+      where: { id: effectiveUserId },
+    });
+    if (!effective || effective.deletedAt) {
+      throw new UnauthorizedException('User not found or deactivated');
+    }
+
+    return this.issueAuthSession(sessionOwnerId, effectiveUserId);
   }
 
   async logout(refreshToken: string) {
@@ -189,9 +171,13 @@ export class AuthService {
     return { message: 'Logged out from all devices' };
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto) {
+  async changePassword(sessionOwnerId: string, effectiveUserId: string, dto: ChangePasswordDto) {
+    if (sessionOwnerId !== effectiveUserId) {
+      throw new BadRequestException('Exit impersonation before changing password');
+    }
+
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: sessionOwnerId },
     });
 
     if (!user || !user.passwordHash) {
@@ -210,16 +196,16 @@ export class AuthService {
     const newPasswordHash = await bcrypt.hash(dto.newPassword, SALT_ROUNDS);
 
     await this.prisma.user.update({
-      where: { id: userId },
+      where: { id: sessionOwnerId },
       data: { passwordHash: newPasswordHash },
     });
 
     await this.prisma.refreshToken.deleteMany({
-      where: { userId },
+      where: { userId: sessionOwnerId },
     });
 
     void this.auditService
-      .logAuth(AuditAction.PASSWORD_CHANGE, userId, user.email)
+      .logAuth(AuditAction.PASSWORD_CHANGE, sessionOwnerId, user.email)
       .catch(() => {});
 
     return { message: 'Password changed successfully' };
@@ -269,28 +255,103 @@ export class AuthService {
       throw new UnauthorizedException('Account has been deactivated');
     }
 
-    const tokens = await this.generateTokens(user.id, user.email, user.isSuperAdmin);
-
     void this.auditService
       .logAuth(AuditAction.LOGIN, user.id, user.email, { provider: 'google' })
       .catch(() => {});
 
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        avatarUrl: user.avatarUrl,
-        isVerified: user.isVerified,
-        isSuperAdmin: user.isSuperAdmin,
-      },
-      ...tokens,
-    };
+    return this.issueAuthSession(user.id, user.id);
   }
 
-  async getMe(userId: string) {
+  async getMe(effectiveUserId: string, sessionOwnerId: string) {
+    return this.composeMeResponse(effectiveUserId, sessionOwnerId);
+  }
+
+  async startImpersonation(sessionOwnerId: string, targetUserId: string, refreshToken: string) {
+    const owner = await this.prisma.user.findUnique({
+      where: { id: sessionOwnerId },
+      select: { isSuperAdmin: true, email: true, deletedAt: true },
+    });
+    if (!owner || owner.deletedAt || !owner.isSuperAdmin) {
+      throw new ForbiddenException('Platform access required');
+    }
+
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { token: refreshToken },
+    });
+    if (!stored || stored.userId !== sessionOwnerId) {
+      throw new UnauthorizedException('Invalid refresh token for this session');
+    }
+    if (stored.actingAsUserId) {
+      throw new BadRequestException('Stop impersonation before starting another session');
+    }
+
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target || target.deletedAt) {
+      throw new BadRequestException('Target user not found');
+    }
+    if (target.isSuperAdmin) {
+      throw new BadRequestException('Cannot impersonate another super admin');
+    }
+    if (targetUserId === sessionOwnerId) {
+      throw new BadRequestException('Already signed in as this user');
+    }
+
+    await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+
+    void this.auditService
+      .log({
+        userId: sessionOwnerId,
+        userEmail: owner.email,
+        action: AuditAction.IMPERSONATE_START,
+        entityType: 'user',
+        entityId: targetUserId,
+        metadata: { targetEmail: target.email },
+      })
+      .catch(() => {});
+
+    return this.issueAuthSession(sessionOwnerId, targetUserId);
+  }
+
+  async stopImpersonation(sessionOwnerId: string, refreshToken: string) {
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { token: refreshToken },
+    });
+    if (!stored || stored.userId !== sessionOwnerId) {
+      throw new UnauthorizedException('Invalid refresh token for this session');
+    }
+    if (!stored.actingAsUserId) {
+      throw new BadRequestException('Not impersonating');
+    }
+
+    const owner = await this.prisma.user.findUnique({
+      where: { id: sessionOwnerId },
+      select: { email: true },
+    });
+
+    await this.prisma.refreshToken.delete({ where: { id: stored.id } });
+
+    void this.auditService
+      .log({
+        userId: sessionOwnerId,
+        userEmail: owner?.email ?? '',
+        action: AuditAction.IMPERSONATE_END,
+        entityType: 'user',
+        entityId: stored.actingAsUserId,
+      })
+      .catch(() => {});
+
+    return this.issueAuthSession(sessionOwnerId, sessionOwnerId);
+  }
+
+  private async issueAuthSession(sessionOwnerId: string, effectiveUserId: string) {
+    const tokens = await this.signTokensAndCreateRefresh(sessionOwnerId, effectiveUserId);
+    const user = await this.composeMeResponse(effectiveUserId, sessionOwnerId);
+    return { user, ...tokens };
+  }
+
+  private async composeMeResponse(effectiveUserId: string, sessionOwnerId: string) {
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { id: effectiveUserId },
       select: {
         id: true,
         email: true,
@@ -320,14 +381,53 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
-    return user;
+    const owner = await this.prisma.user.findUnique({
+      where: { id: sessionOwnerId },
+      select: { isSuperAdmin: true, email: true, deletedAt: true, passwordHash: true },
+    });
+    const canManagePlatform = Boolean(owner && !owner.deletedAt && owner.isSuperAdmin);
+    const impersonation =
+      effectiveUserId !== sessionOwnerId
+        ? { sessionOwnerId, sessionOwnerEmail: owner?.email ?? '' }
+        : null;
+
+    return {
+      ...user,
+      canManagePlatform,
+      hasPassword: Boolean(owner?.passwordHash),
+    };
   }
 
-  private async generateTokens(userId: string, email: string, isSuperAdmin: boolean) {
+  private async signTokensAndCreateRefresh(sessionOwnerId: string, effectiveUserId: string) {
+    const effective = await this.prisma.user.findUnique({
+      where: { id: effectiveUserId },
+    });
+    if (!effective || effective.deletedAt) {
+      throw new UnauthorizedException('User not found or deactivated');
+    }
+
+    const sessionOwner = await this.prisma.user.findUnique({
+      where: { id: sessionOwnerId },
+    });
+    if (!sessionOwner || sessionOwner.deletedAt) {
+      throw new UnauthorizedException('Session owner not found or deactivated');
+    }
+
+    const actingAsUserId = sessionOwnerId === effectiveUserId ? null : effectiveUserId;
+    if (actingAsUserId) {
+      if (!sessionOwner.isSuperAdmin) {
+        throw new ForbiddenException('Impersonation not permitted');
+      }
+      if (effective.isSuperAdmin) {
+        throw new BadRequestException('Cannot impersonate another super admin');
+      }
+    }
+
     const payload: JwtPayload = {
-      sub: userId,
-      email,
-      isSuperAdmin,
+      sub: effectiveUserId,
+      sid: sessionOwnerId,
+      email: effective.email,
+      isSuperAdmin: effective.isSuperAdmin,
     };
 
     const accessToken = this.jwtService.sign(payload, {
@@ -363,7 +463,8 @@ export class AuthService {
 
     await this.prisma.refreshToken.create({
       data: {
-        userId,
+        userId: sessionOwnerId,
+        actingAsUserId,
         token: refreshToken,
         expiresAt,
       },

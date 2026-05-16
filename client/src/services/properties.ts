@@ -47,3 +47,14 @@ export type PropertyManagerRow = {
 export async function fetchPropertyManagers(propertyId: string): Promise<PropertyManagerRow[]> {
   return apiJson<PropertyManagerRow[]>(`/properties/${propertyId}/managers`);
 }
+
+export type ListingContactCandidate = {
+  id: string;
+  email: string;
+  fullName: string | null;
+  role: string;
+};
+
+export async function fetchPropertyListingContacts(propertyId: string): Promise<ListingContactCandidate[]> {
+  return apiJson<ListingContactCandidate[]>(`/properties/${propertyId}/listing-contacts`);
+}

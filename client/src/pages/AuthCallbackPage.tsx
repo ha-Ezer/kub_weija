@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { acceptInviteToken } from '../services/invites';
 import { safeRedirect } from '../lib/navigation';
+import { AppPageBackdrop } from '../components/AppPageBackdrop';
 
 /** Survives React StrictMode remount so we still have tokens after stripping the query string. */
 let oauthParamsCache: { access: string; refresh: string } | null = null;
@@ -77,8 +78,9 @@ export function AuthCallbackPage() {
   if (failed) return <Navigate to="/login" replace />;
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-slate-950 text-sm text-slate-500">
-      Completing sign-in…
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-950 text-sm text-slate-500">
+      <AppPageBackdrop variant="subtle" radialPreset="app" />
+      <span className="relative z-10">Completing sign-in…</span>
     </div>
   );
 }

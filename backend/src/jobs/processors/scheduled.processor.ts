@@ -1,7 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { TenancyStatus } from '@prisma/client';
+import { TenancyStatus, ViewingRequestStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma';
 import { NotificationsService } from '../../notifications';
 import { VacanciesService } from '../../vacancies';
@@ -35,6 +35,14 @@ export class ScheduledProcessor extends WorkerHost {
         return this.publishScheduledAnnouncements();
       case 'cleanup-old-notifications':
         return this.cleanupOldNotifications();
+      case 'balance-overdue-reminders':
+        return this.sendBalanceOverdueReminders();
+      case 'expire-marketplace-listings':
+        return this.expireMarketplaceListings();
+      case 'notify-expired-contact-unlocks':
+        return this.notifyExpiredContactUnlocks();
+      case 'viewing-reminders':
+        return this.sendViewingReminders();
       default:
         this.logger.warn(`Unknown job type: ${job.data.type}`);
         return { ok: false };
@@ -59,7 +67,14 @@ export class ScheduledProcessor extends WorkerHost {
         },
         include: {
           tenant: { select: { fullName: true, email: true } },
-          room: { include: { property: { select: { name: true } } } },
+          room: {
+            select: {
+              id: true,
+              roomNumber: true,
+              propertyId: true,
+              property: { select: { name: true, organizationId: true } },
+            },
+          },
         },
       });
 
@@ -72,6 +87,9 @@ export class ScheduledProcessor extends WorkerHost {
           propertyName: t.room.property.name,
           endDate: t.endDate,
           daysRemaining: days,
+          roomId: t.room.id,
+          propertyId: t.room.propertyId,
+          organizationId: t.room.property.organizationId,
         });
         sent++;
       }
@@ -107,5 +125,135 @@ export class ScheduledProcessor extends WorkerHost {
 
     this.logger.log(`Deleted ${result.count} old read notifications`);
     return { deleted: result.count };
+  }
+
+  private async sendBalanceOverdueReminders() {
+    const tenancies = await this.prisma.tenancy.findMany({
+      where: { status: TenancyStatus.ACTIVE },
+      include: {
+        room: {
+          select: {
+            id: true,
+            roomNumber: true,
+            propertyId: true,
+            property: { select: { name: true, organizationId: true } },
+          },
+        },
+      },
+    });
+
+    let queued = 0;
+    for (const t of tenancies) {
+      const balance = Number(t.totalDue) - Number(t.totalPaid);
+      if (!Number.isFinite(balance) || balance <= 0) continue;
+      await this.notificationsService.notifyBalanceOverdueIfNeeded({
+        tenancyId: t.id,
+        propertyId: t.room.propertyId,
+        roomId: t.room.id,
+        organizationId: t.room.property.organizationId,
+        roomNumber: t.room.roomNumber,
+        propertyName: t.room.property.name,
+        balanceAmount: balance,
+      });
+      queued++;
+    }
+
+    this.logger.log(`Balance reminder pass completed (${queued} active tenancies with balance)`);
+    return { queued };
+  }
+
+  private async expireMarketplaceListings() {
+    const now = new Date();
+    const result = await this.prisma.room.updateMany({
+      where: {
+        listedForRent: true,
+        listingExpiresAt: { lte: now },
+      },
+      data: {
+        listedForRent: false,
+        listingExpiresAt: null,
+      },
+    });
+    this.logger.log(`Marketplace listing expiry: unlisted ${result.count} room(s)`);
+    return { unlisted: result.count };
+  }
+
+  private async notifyExpiredContactUnlocks() {
+    const now = new Date();
+    const since = new Date(now);
+    since.setDate(since.getDate() - 14);
+
+    const unlocks = await this.prisma.contactUnlock.findMany({
+      where: {
+        expiresAt: { lt: now, gte: since },
+      },
+      include: {
+        room: {
+          select: {
+            id: true,
+            roomNumber: true,
+            property: { select: { name: true } },
+          },
+        },
+      },
+      take: 300,
+    });
+
+    let notified = 0;
+    for (const u of unlocks) {
+      const created = await this.notificationsService.notifyContactUnlockExpiredIfNeeded({
+        unlockId: u.id,
+        seekerId: u.seekerId,
+        roomId: u.roomId,
+        roomNumber: u.room.roomNumber,
+        propertyName: u.room.property.name,
+      });
+      if (created) notified++;
+    }
+
+    this.logger.log(
+      `Contact unlock expiry pass: scanned ${unlocks.length} recent expiry row(s), ${notified} notification(s)`,
+    );
+    return { scanned: unlocks.length, notified };
+  }
+
+  private async sendViewingReminders() {
+    const now = new Date();
+    const lower = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+    const upper = new Date(now.getTime() + 25 * 60 * 60 * 1000);
+
+    const viewings = await this.prisma.viewingRequest.findMany({
+      where: {
+        status: { in: [ViewingRequestStatus.PENDING, ViewingRequestStatus.CONFIRMED] },
+        proposedDate: { gte: lower, lte: upper },
+      },
+      include: {
+        room: {
+          select: {
+            id: true,
+            roomNumber: true,
+            property: { select: { name: true } },
+          },
+        },
+      },
+      take: 150,
+    });
+
+    let notifications = 0;
+    for (const v of viewings) {
+      const n = await this.notificationsService.notifyViewingReminderIfNeeded({
+        viewingRequestId: v.id,
+        seekerId: v.seekerId,
+        contactUserId: v.contactUserId,
+        proposedDate: v.proposedDate,
+        roomId: v.roomId,
+        roomNumber: v.room.roomNumber,
+        propertyName: v.room.property.name,
+      });
+      notifications += n;
+    }
+
+    this.logger.log(`Viewing reminder pass: ${viewings.length} viewing(s), ${notifications} notification(s)`);
+    return { viewings: viewings.length, notifications };
   }
 }

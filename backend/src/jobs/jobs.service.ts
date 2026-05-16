@@ -43,6 +43,15 @@ export class JobsService implements OnModuleInit {
     );
 
     await this.scheduledQueue.add(
+      'balance-overdue-reminders',
+      { type: 'balance-overdue-reminders' },
+      {
+        repeat: { pattern: '30 9 * * 1' },
+        jobId: 'repeat-balance-overdue-reminders',
+      },
+    );
+
+    await this.scheduledQueue.add(
       'publish-scheduled-announcements',
       { type: 'publish-scheduled-announcements' },
       {
@@ -57,6 +66,33 @@ export class JobsService implements OnModuleInit {
       {
         repeat: { pattern: '0 3 * * *' },
         jobId: 'repeat-cleanup-old-notifications',
+      },
+    );
+
+    await this.scheduledQueue.add(
+      'expire-marketplace-listings',
+      { type: 'expire-marketplace-listings' },
+      {
+        repeat: { pattern: '15 2 * * *' },
+        jobId: 'repeat-expire-marketplace-listings',
+      },
+    );
+
+    await this.scheduledQueue.add(
+      'notify-expired-contact-unlocks',
+      { type: 'notify-expired-contact-unlocks' },
+      {
+        repeat: { pattern: '45 2 * * *' },
+        jobId: 'repeat-notify-expired-contact-unlocks',
+      },
+    );
+
+    await this.scheduledQueue.add(
+      'viewing-reminders',
+      { type: 'viewing-reminders' },
+      {
+        repeat: { pattern: '5 * * * *' },
+        jobId: 'repeat-viewing-reminders',
       },
     );
 

@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { GripVertical } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { fetchOrganizations } from '../services/organizations';
@@ -21,6 +20,7 @@ import { Button } from '../components/ui/Button';
 import { TicketDetailModal } from '../components/TicketDetailModal';
 import { CreateTicketModal } from '../components/CreateTicketModal';
 import { formatDisplayDate } from '../lib/format';
+import { connectIssuesSocket } from '../lib/issueSocket';
 import type { OrganizationSummary, PropertySummary } from '../types';
 
 function priorityClass(p: string) {
@@ -44,72 +44,99 @@ function KanbanCard({
   onOpen: (id: string) => void;
 }) {
   const tenant = ticket.tenancy?.tenant?.fullName;
+  const suppressClickAfterDrag = useRef(false);
+  const clearSuppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const armSuppressClickAfterDrag = useCallback(() => {
+    suppressClickAfterDrag.current = true;
+    if (clearSuppressTimer.current) clearTimeout(clearSuppressTimer.current);
+    clearSuppressTimer.current = setTimeout(() => {
+      suppressClickAfterDrag.current = false;
+      clearSuppressTimer.current = null;
+    }, 150);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (clearSuppressTimer.current) clearTimeout(clearSuppressTimer.current);
+    },
+    [],
+  );
 
   return (
-    <div className="flex gap-1.5">
-      {canMove ? (
-        <div
-          draggable
-          title="Drag to another column"
-          onDragStart={(e) => {
-            e.dataTransfer.setData('application/x-ticket-id', ticket.id);
-            e.dataTransfer.setData('application/x-from-status', ticket.status);
-            e.dataTransfer.effectAllowed = 'move';
-          }}
-          className="mt-1 shrink-0 cursor-grab rounded-lg p-1 text-slate-600 hover:bg-slate-800 hover:text-slate-400 active:cursor-grabbing"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <GripVertical className="h-4 w-4" />
-        </div>
-      ) : null}
-      <div
-        className="min-w-0 flex-1 cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50"
-        role="button"
-        tabIndex={0}
-        onClick={() => onOpen(ticket.id)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpen(ticket.id);
+    <div
+      draggable={canMove}
+      onDragStart={(e) => {
+        if (!canMove) return;
+        e.dataTransfer.setData('application/x-ticket-id', ticket.id);
+        e.dataTransfer.setData('application/x-from-status', ticket.status);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragEnd={() => {
+        if (!canMove) return;
+        armSuppressClickAfterDrag();
+      }}
+      role="button"
+      tabIndex={0}
+      title={canMove ? 'Click to open · drag to another column' : 'Click to open'}
+      className={`min-w-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/50 ${
+        canMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+      }`}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('select')) return;
+        if (suppressClickAfterDrag.current) {
+          suppressClickAfterDrag.current = false;
+          if (clearSuppressTimer.current) {
+            clearTimeout(clearSuppressTimer.current);
+            clearSuppressTimer.current = null;
           }
-        }}
-      >
-        <Card className="border-slate-800/90 p-3 shadow-sm">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-sm font-medium leading-snug text-white">{ticket.title}</p>
-            <span
-              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ring-1 ${priorityClass(ticket.priority)}`}
-            >
-              {ticket.priority}
-            </span>
-          </div>
-          <p className="mt-2 text-[11px] text-slate-500">
-            Room {ticket.room.roomNumber}
-            {tenant ? ` · ${tenant}` : ''}
-          </p>
-          <p className="mt-1 text-[10px] text-slate-600">{formatDisplayDate(ticket.createdAt)}</p>
-          {ticket._count.comments > 0 ? (
-            <p className="mt-1 text-[10px] text-cyan-500/80">{ticket._count.comments} comment(s)</p>
-          ) : null}
-          {canMove ? (
-            <select
-              className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none ring-cyan-500/20 focus:ring-2"
-              value={ticket.status}
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              onChange={(e) => onStatusChange(ticket.id, e.target.value as TicketStatus)}
-              disabled={busy}
-            >
-              {KANBAN_COLUMNS.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </Card>
-      </div>
+          return;
+        }
+        onOpen(ticket.id);
+      }}
+      onKeyDown={(e) => {
+        if ((e.target as HTMLElement).closest('select')) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(ticket.id);
+        }
+      }}
+    >
+      <Card className="border-slate-800/90 p-3 shadow-sm">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-sm font-medium leading-snug text-white">{ticket.title}</p>
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ring-1 ${priorityClass(ticket.priority)}`}
+          >
+            {ticket.priority}
+          </span>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">
+          Room {ticket.room.roomNumber}
+          {tenant ? ` · ${tenant}` : ''}
+        </p>
+        <p className="mt-1 text-[10px] text-slate-600">{formatDisplayDate(ticket.createdAt)}</p>
+        {ticket._count.comments > 0 ? (
+          <p className="mt-1 text-[10px] text-cyan-500/80">{ticket._count.comments} comment(s)</p>
+        ) : null}
+        {canMove ? (
+          <select
+            className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-none ring-cyan-500/20 focus:ring-2"
+            value={ticket.status}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+            onChange={(e) => onStatusChange(ticket.id, e.target.value as TicketStatus)}
+            disabled={busy}
+          >
+            {KANBAN_COLUMNS.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </Card>
     </div>
   );
 }
@@ -146,10 +173,10 @@ function TenantTicketsView({ onOpenTicket }: { onOpenTicket: (id: string) => voi
       </div>
 
       {isLoading ? (
-        <div className="py-16 text-center text-sm text-slate-500">Loading your tickets…</div>
+        <div className="py-16 text-center text-sm text-slate-500">Loading your issues…</div>
       ) : error ? (
         <Card className="border-red-900/40 bg-red-950/20 p-6 text-sm text-red-200">
-          {error instanceof Error ? error.message : 'Could not load tickets'}
+          {error instanceof Error ? error.message : 'Could not load issues'}
         </Card>
       ) : !data?.length ? (
         <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
@@ -275,6 +302,32 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
     enabled: Boolean(selectedPropertyId),
   });
 
+  useEffect(() => {
+    if (!selectedPropertyId) return;
+    const socket = connectIssuesSocket();
+    if (!socket) return;
+
+    const join = () => {
+      socket.emit('joinPropertyTickets', { propertyId: selectedPropertyId });
+    };
+
+    socket.on('connect', join);
+    socket.on('ticketBoard:changed', (payload: { propertyId?: string }) => {
+      if (payload?.propertyId !== selectedPropertyId) return;
+      void qc.invalidateQueries({ queryKey: ['tickets-grouped', selectedPropertyId] });
+      void qc.invalidateQueries({ queryKey: ['ticket'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-open-tickets'] });
+    });
+
+    if (socket.connected) join();
+
+    return () => {
+      socket.emit('leavePropertyTickets', { propertyId: selectedPropertyId });
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
+  }, [selectedPropertyId, qc]);
+
   const totalOpen = useMemo(() => {
     if (!grouped) return 0;
     return KANBAN_COLUMNS.reduce((acc, c) => acc + (grouped[c.key]?.length ?? 0), 0);
@@ -287,6 +340,7 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
       await patchTicketStatus(id, status);
       await qc.invalidateQueries({ queryKey: ['tickets-grouped', selectedPropertyId] });
       await qc.invalidateQueries({ queryKey: ['ticket', id] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-open-tickets'] });
       toast.push('Status updated', 'success');
     } catch (e) {
       toast.push(e instanceof Error ? e.message : 'Update failed', 'error');
@@ -337,7 +391,7 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
             disabled={!selectedPropertyId}
             onClick={() => setCreateOpen(true)}
           >
-            New ticket
+            New issue
           </Button>
         </div>
       </div>
@@ -353,10 +407,10 @@ function ManagerKanban({ onOpenTicket }: { onOpenTicket: (id: string) => void })
       ) : (
         <>
           <p className="text-xs text-slate-500">
-            {totalOpen} ticket{totalOpen === 1 ? '' : 's'} · Drag the grip on a card into another column, use the status
+            {totalOpen} issue{totalOpen === 1 ? '' : 's'} · Drag the grip on a card into another column, use the status
             menu, or open a card for details and comments.
           </p>
-          <div className="flex gap-4 overflow-x-auto pb-2 pt-1">
+          <div className="theme-scrollbar-x flex gap-4 overflow-x-auto pb-2 pt-1">
             {KANBAN_COLUMNS.map((col) => (
               <div key={col.key} className="w-72 shrink-0">
                 <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -416,21 +470,40 @@ export function TicketsPage() {
   const role = resolveAppRole(user);
   const isTenant = role === 'TENANT';
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const ticketFromUrl = searchParams.get('ticket');
+
+  useEffect(() => {
+    if (ticketFromUrl) setDetailId(ticketFromUrl);
+  }, [ticketFromUrl]);
+
+  const closeTicketDetail = useCallback(() => {
+    setDetailId(null);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('ticket');
+        next.delete('property');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Tickets</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Issues</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
           {isTenant
-            ? 'Maintenance requests for rooms you lease — open a ticket to follow the thread.'
+            ? 'Maintenance requests for rooms you lease — open an issue to follow the thread.'
             : 'Kanban by property — open a card for the full thread and comments.'}
         </p>
       </div>
 
       {isTenant ? <TenantTicketsView onOpenTicket={setDetailId} /> : <ManagerKanban onOpenTicket={setDetailId} />}
 
-      <TicketDetailModal ticketId={detailId} onClose={() => setDetailId(null)} />
+      <TicketDetailModal ticketId={detailId} onClose={closeTicketDetail} />
     </div>
   );
 }

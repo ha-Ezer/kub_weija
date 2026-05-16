@@ -1,5 +1,5 @@
-import { IsOptional, IsString, IsEnum, IsInt, Min, IsUUID } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsString, IsEnum, IsInt, Min, IsUUID, IsBoolean } from 'class-validator';
+import { Type, Transform } from 'class-transformer';
 import { TicketStatus, TicketPriority } from '@prisma/client';
 
 export class TicketQueryDto {
@@ -10,6 +10,17 @@ export class TicketQueryDto {
   @IsOptional()
   @IsUUID()
   propertyId?: string;
+
+  /** Restrict to rooms under properties in this organization (intersected with the caller’s accessible rooms). */
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string;
+
+  /** When true, exclude tickets in status DONE (for “open issues” counts). */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1' || value === 1)
+  @IsBoolean()
+  excludeDone?: boolean;
 
   @IsOptional()
   @IsEnum(TicketStatus)

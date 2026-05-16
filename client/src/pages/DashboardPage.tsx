@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, DoorOpen, TrendingUp, Ticket } from 'lucide-react';
+import { Building2, ClipboardList, DoorOpen, Ticket, TrendingUp, Wallet, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { fetchOrganizations } from '../services/organizations';
 import { fetchProperties } from '../services/properties';
 import { fetchAgentDashboard } from '../services/agent';
 import { fetchMyTenancies } from '../services/tenancies';
+import { fetchMyTickets, fetchOpenTicketsCountForOrganization } from '../services/tickets';
 import type { OrganizationSummary, PropertySummary } from '../types';
 import { resolveAppRole } from '../lib/nav';
 import { useToast } from '../context/ToastContext';
@@ -107,15 +108,28 @@ function TenantDashboardHome() {
     queryFn: fetchMyTenancies,
   });
 
+  const active = useMemo(() => data?.find((t) => t.status === 'ACTIVE'), [data]);
+
+  const { data: myTickets, isLoading: ticketsLoading } = useQuery({
+    queryKey: ['tickets-my'],
+    queryFn: fetchMyTickets,
+    enabled: Boolean(active),
+  });
+
   useEffect(() => {
     if (error) toast.push(error instanceof Error ? error.message : 'Could not load tenancies', 'error');
   }, [error, toast]);
 
+  const openIssues = useMemo(
+    () => (myTickets ?? []).filter((row) => row.status !== 'DONE'),
+    [myTickets],
+  );
+  const payments = active?.payments ?? [];
+  const lastPayment = payments[0];
+
   if (isLoading) {
     return <div className="py-16 text-center text-sm text-slate-500">Loading your tenancy…</div>;
   }
-
-  const active = data?.find((t) => t.status === 'ACTIVE');
 
   if (!active) {
     return (
@@ -164,9 +178,66 @@ function TenantDashboardHome() {
         <p className="mt-4 text-xs text-slate-500">
           {formatDisplayDate(active.startDate)} → {formatDisplayDate(active.endDate)}
         </p>
-        <p className="mt-6 text-xs text-slate-500">
-          Maintenance ticketing and payments will appear here as those UIs land (WU-027+).
-        </p>
+
+        <div className="mt-6 grid gap-5 border-t border-slate-800/80 pt-6 sm:grid-cols-2">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <ClipboardList className="h-3.5 w-3.5 text-cyan-500/80" aria-hidden />
+              Maintenance
+            </div>
+            {ticketsLoading ? (
+              <p className="text-sm text-slate-500">Loading issues…</p>
+            ) : openIssues.length === 0 ? (
+              <p className="text-sm text-slate-400">No open maintenance issues.</p>
+            ) : (
+              <ul className="space-y-1.5 text-sm text-slate-300">
+                {openIssues.slice(0, 3).map((row) => (
+                  <li key={row.id} className="truncate" title={row.title}>
+                    <span className="text-slate-500">{row.status.replace(/_/g, ' ')}</span>
+                    <span className="mx-1.5 text-slate-600">·</span>
+                    {row.title}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link
+              to="/tickets"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-cyan-400 hover:text-cyan-300"
+            >
+              {openIssues.length > 0 ? `View all issues (${openIssues.length} open)` : 'Report or view issues'}
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <Wallet className="h-3.5 w-3.5 text-emerald-500/80" aria-hidden />
+              Payments
+            </div>
+            {lastPayment ? (
+              <p className="text-sm text-slate-300">
+                Last recorded{' '}
+                <span className="text-slate-400">{formatDisplayDate(lastPayment.recordedAt)}</span>
+                <span className="mx-1.5 text-slate-600">·</span>
+                <span className="font-mono text-slate-200">₵ {formatGhc(Number(lastPayment.amount))}</span>
+                {lastPayment.reference ? (
+                  <span className="mt-1 block truncate text-xs text-slate-500" title={lastPayment.reference}>
+                    Ref: {lastPayment.reference}
+                  </span>
+                ) : null}
+              </p>
+            ) : (
+              <p className="text-sm text-slate-400">
+                No itemized receipts yet. The balance above reflects what your property team has recorded for this lease.
+              </p>
+            )}
+            <Link
+              to="/my-tenancy"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-cyan-400 hover:text-cyan-300"
+            >
+              Lease, receipts & documents
+            </Link>
+          </div>
+        </div>
       </Card>
     </div>
   );
@@ -182,6 +253,25 @@ export function DashboardPage() {
 
   if (role === 'TENANT') {
     return <TenantDashboardHome />;
+  }
+
+  if (role === 'SUPER_ADMIN' && !user?.impersonation) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-sm text-violet-100">
+          <span className="font-medium text-white">Platform super admin</span>
+          <span className="text-violet-200/90">
+            {' '}
+            — operational tools below mirror owners/managers; platform tools include{' '}
+            <span className="font-medium text-white">All users</span>,{' '}
+            <span className="font-medium text-white">System health</span>,{' '}
+            <span className="font-medium text-white">Feature flags</span>, and{' '}
+            <span className="font-medium text-white">Job queues</span> in the sidebar.
+          </span>
+        </div>
+        <OwnerManagerDashboard />
+      </div>
+    );
   }
 
   return <OwnerManagerDashboard />;
@@ -241,13 +331,24 @@ function OwnerManagerDashboard() {
     };
   }, [properties]);
 
+  const selectedOrg = useMemo(
+    () => orgs.find((o) => o.id === selectedOrgId) ?? null,
+    [orgs, selectedOrgId],
+  );
+
+  const { data: openTicketCount, isPending: openTicketsLoading } = useQuery({
+    queryKey: ['dashboard-open-tickets', selectedOrgId],
+    queryFn: () => fetchOpenTicketsCountForOrganization(selectedOrgId),
+    enabled: Boolean(selectedOrgId),
+  });
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Dashboard</h1>
           <p className="mt-1 max-w-xl text-sm text-slate-400">
-            Overview of properties and rooms. Open tickets and vacancy workflows continue to expand in later units.
+            Snapshot for the selected organization: property footprint, open maintenance issues, and team size.
           </p>
         </div>
         <label className="flex min-w-[12rem] flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -280,11 +381,18 @@ function OwnerManagerDashboard() {
           icon={<DoorOpen className="h-5 w-5" />}
           tone="emerald"
         />
-        <StatCard title="Open tickets" value="—" icon={<Ticket className="h-5 w-5" />} tone="amber" />
         <StatCard
-          title="Collection"
-          value={<span className="text-lg text-slate-400">Tickets API next</span>}
-          icon={<TrendingUp className="h-5 w-5" />}
+          title="Open issues"
+          value={
+            !selectedOrgId || openTicketsLoading ? '—' : openTicketCount ?? 0
+          }
+          icon={<Ticket className="h-5 w-5" />}
+          tone="amber"
+        />
+        <StatCard
+          title="Team members"
+          value={selectedOrg ? selectedOrg.memberCount : '—'}
+          icon={<Users className="h-5 w-5" />}
           tone="violet"
         />
       </div>

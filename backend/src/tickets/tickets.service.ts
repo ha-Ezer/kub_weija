@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import { CreateTicketDto, UpdateTicketDto, TicketQueryDto, CreateCommentDto } from './dto';
 import { NotificationsService } from '../notifications';
+import { TicketRealtimeService } from './ticket-realtime.service';
 
 type RoomForTicketAccess = {
   id: string;
@@ -29,6 +30,7 @@ export class TicketsService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private ticketRealtime: TicketRealtimeService,
   ) {}
 
   async create(dto: CreateTicketDto, userId: string) {
@@ -98,6 +100,8 @@ export class TicketsService {
       })
       .catch((err) => this.logger.error(err));
 
+    this.ticketRealtime.emitPropertyTicketBoardChanged(room.propertyId);
+
     return ticket;
   }
 
@@ -115,12 +119,36 @@ export class TicketsService {
       };
     }
 
+    let roomIds = accessibleRoomIds;
+    if (query.organizationId) {
+      const inOrg = await this.prisma.room.findMany({
+        where: {
+          id: { in: accessibleRoomIds },
+          deletedAt: null,
+          property: { organizationId: query.organizationId, deletedAt: null },
+        },
+        select: { id: true },
+      });
+      roomIds = inOrg.map((r) => r.id);
+    }
+
+    if (roomIds.length === 0) {
+      return {
+        tickets: [],
+        pagination: { page, limit, total: 0, totalPages: 0 },
+      };
+    }
+
     const where: Prisma.TicketWhereInput = {
-      roomId: { in: accessibleRoomIds },
+      roomId: { in: roomIds },
     };
 
+    if (query.excludeDone) {
+      where.status = { not: TicketStatus.DONE };
+    }
+
     if (query.roomId) {
-      if (!accessibleRoomIds.includes(query.roomId)) {
+      if (!roomIds.includes(query.roomId)) {
         throw new ForbiddenException('Access denied');
       }
       where.roomId = query.roomId;
@@ -365,7 +393,7 @@ export class TicketsService {
             status: updated.status,
             room: {
               roomNumber: updated.room.roomNumber,
-              property: { name: updated.room.property.name },
+              property: updated.room.property,
             },
           },
           updatedById: userId,
@@ -375,6 +403,8 @@ export class TicketsService {
         })
         .catch((err) => this.logger.error(err));
     }
+
+    this.ticketRealtime.emitPropertyTicketBoardChanged(updated.room.property.id);
 
     return updated;
   }
@@ -395,6 +425,7 @@ export class TicketsService {
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (user?.isSuperAdmin) {
+      this.ticketRealtime.emitPropertyTicketBoardChanged(ticket.room.propertyId);
       await this.prisma.ticket.delete({ where: { id: ticketId } });
       return { message: 'Ticket deleted successfully' };
     }
@@ -411,6 +442,8 @@ export class TicketsService {
     if (!membership || membership.role !== Role.PROPERTY_OWNER) {
       throw new ForbiddenException('Only property owners can delete tickets');
     }
+
+    this.ticketRealtime.emitPropertyTicketBoardChanged(ticket.room.propertyId);
 
     await this.prisma.ticket.delete({
       where: { id: ticketId },
@@ -443,7 +476,7 @@ export class TicketsService {
     const { room } = await this.getTicketWithRoomOrThrow(ticketId);
     await this.verifyTicketRoomAccess(room, userId, 'view');
 
-    return this.prisma.ticketComment.create({
+    const created = await this.prisma.ticketComment.create({
       data: {
         ticketId,
         authorId: userId,
@@ -454,6 +487,10 @@ export class TicketsService {
         author: { select: { id: true, fullName: true, avatarUrl: true } },
       },
     });
+
+    this.ticketRealtime.emitPropertyTicketBoardChanged(room.propertyId);
+
+    return created;
   }
 
   async getComments(ticketId: string, userId: string) {
@@ -502,9 +539,13 @@ export class TicketsService {
       }
     }
 
+    const propertyId = comment.ticket.room.propertyId;
+
     await this.prisma.ticketComment.delete({
       where: { id: commentId },
     });
+
+    this.ticketRealtime.emitPropertyTicketBoardChanged(propertyId);
 
     return { message: 'Comment deleted successfully' };
   }
@@ -515,10 +556,14 @@ export class TicketsService {
 
     const updatedAttachments = [...ticket.attachments, fileUrl];
 
-    return this.prisma.ticket.update({
+    const updated = await this.prisma.ticket.update({
       where: { id: ticketId },
       data: { attachments: updatedAttachments },
     });
+
+    this.ticketRealtime.emitPropertyTicketBoardChanged(room.propertyId);
+
+    return updated;
   }
 
   async removeAttachment(ticketId: string, fileUrl: string, userId: string) {
@@ -527,10 +572,14 @@ export class TicketsService {
 
     const updatedAttachments = ticket.attachments.filter((a) => a !== fileUrl);
 
-    return this.prisma.ticket.update({
+    const updated = await this.prisma.ticket.update({
       where: { id: ticketId },
       data: { attachments: updatedAttachments },
     });
+
+    this.ticketRealtime.emitPropertyTicketBoardChanged(room.propertyId);
+
+    return updated;
   }
 
   private async getTicketWithRoomOrThrow(ticketId: string) {

@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { OrganizationsService } from './organizations.service';
 import { CreateOrganizationDto, UpdateOrganizationDto, AddMemberDto } from './dto';
-import { CurrentUser } from '../common/decorators';
+import { CurrentUser, type CurrentUserPayload } from '../common/decorators';
 import { Role } from '@prisma/client';
 
 @Controller('organizations')
@@ -24,8 +24,8 @@ export class OrganizationsController {
   }
 
   @Get()
-  async findAll(@CurrentUser('id') userId: string) {
-    return this.organizationsService.findAllForUser(userId);
+  async findAll(@CurrentUser() user: CurrentUserPayload) {
+    return this.organizationsService.findAllForUser(user.id, user.canManagePlatform);
   }
 
   @Get(':id')

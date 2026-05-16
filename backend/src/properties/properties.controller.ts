@@ -43,6 +43,11 @@ export class PropertiesController {
     return this.propertiesService.getManagers(id, userId);
   }
 
+  @Get(':id/listing-contacts')
+  async getListingContacts(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('id') userId: string) {
+    return this.propertiesService.getListingContactCandidates(id, userId);
+  }
+
   @Put(':id/managers/:managerId/visibility')
   async updateManagerVisibility(
     @Param('id', ParseUUIDPipe) id: string,

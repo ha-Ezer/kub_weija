@@ -83,7 +83,7 @@ export function PropertyDetailPage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: 'rooms', label: 'Rooms' },
     { id: 'tenants', label: 'Tenants' },
-    { id: 'tickets', label: 'Tickets' },
+    { id: 'tickets', label: 'Issues' },
     { id: 'managers', label: 'Managers' },
   ];
 
@@ -219,7 +219,7 @@ export function PropertyDetailPage() {
             <Link to={`/tickets?property=${property.id}`} className="font-medium text-cyan-400 hover:text-cyan-300">
               maintenance board
             </Link>{' '}
-            to move tickets across columns.
+            to move issues across columns.
           </p>
         </Card>
       ) : null}
@@ -253,6 +253,7 @@ export function PropertyDetailPage() {
       <RoomFormModal
         open={roomModalOpen}
         propertyId={property.id}
+        organizationCurrency={currency}
         initial={editRoom}
         onClose={() => {
           setRoomModalOpen(false);

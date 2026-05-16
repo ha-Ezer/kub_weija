@@ -46,3 +46,31 @@ export async function registerWithInvite(
 export async function fetchMe(): Promise<User> {
   return apiJson<User>('/auth/me');
 }
+
+export async function startImpersonation(targetUserId: string, refreshToken: string): Promise<LoginResponse> {
+  return apiJson<LoginResponse>(`/auth/impersonate/${encodeURIComponent(targetUserId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
+export async function stopImpersonation(refreshToken: string): Promise<LoginResponse> {
+  return apiJson<LoginResponse>('/auth/impersonate/stop', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
+export async function changePassword(body: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ message: string }> {
+  return apiJson<{ message: string }>('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function logoutAllSessions(): Promise<{ message: string }> {
+  return apiJson<{ message: string }>('/auth/logout-all', { method: 'POST' });
+}

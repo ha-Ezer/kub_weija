@@ -6,6 +6,10 @@ export interface CurrentUserPayload {
   fullName: string | null;
   isSuperAdmin: boolean;
   isVerified: boolean;
+  /** Account that authenticated (owns refresh token). */
+  sessionOwnerId: string;
+  /** Session owner is a super admin (platform routes, impersonation). */
+  canManagePlatform: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

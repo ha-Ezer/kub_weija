@@ -5,8 +5,9 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma';
-import { Role, TenancyStatus, TicketStatus } from '@prisma/client';
+import { Role, TenancyStatus, TicketStatus, PropertyCategory } from '@prisma/client';
 import { CreateRoomDto, UpdateRoomDto, RoomQueryDto, RoomStatus } from './dto';
 
 const STATUS_THRESHOLDS = {
@@ -35,6 +36,10 @@ export class RoomsService {
       throw new ConflictException('Room number already exists in this property');
     }
 
+    if (dto.listingContactId) {
+      await this.assertListingContact(dto.propertyId, dto.listingContactId);
+    }
+
     const room = await this.prisma.room.create({
       data: {
         propertyId: dto.propertyId,
@@ -42,12 +47,26 @@ export class RoomsService {
         floor: dto.floor,
         bedrooms: dto.bedrooms ?? 1,
         bathrooms: dto.bathrooms ?? 1,
+        toilets: dto.toilets ?? 1,
         sizeSqm: dto.sizeSqm,
         isFurnished: dto.isFurnished ?? false,
         monthlyRent: dto.monthlyRent,
         description: dto.description,
         amenities: dto.amenities ?? [],
         images: dto.images ?? [],
+        category: dto.category ?? PropertyCategory.APARTMENT,
+        attributes: (dto.attributes ?? {}) as Prisma.InputJsonValue,
+        publicImages: dto.publicImages ?? [],
+        protectedImages: dto.protectedImages ?? [],
+        publicDescription: dto.publicDescription,
+        protectedDescription: dto.protectedDescription,
+        exactAddress: dto.exactAddress,
+        listingContactId: dto.listingContactId,
+        readyToRent: dto.readyToRent ?? false,
+        listedForRent: dto.listedForRent ?? false,
+        rentCurrency: dto.rentCurrency ?? undefined,
+        securityDeposit: dto.securityDeposit,
+        availableFrom: dto.availableFrom ? new Date(dto.availableFrom) : undefined,
       },
     });
 
@@ -93,7 +112,7 @@ export class RoomsService {
         take: limit,
         orderBy: { roomNumber: 'asc' },
         include: {
-          property: { select: { id: true, name: true, organizationId: true } },
+          property: { select: { id: true, name: true, organizationId: true, organization: { select: { currency: true } } } },
           tenancies: {
             where: { status: TenancyStatus.ACTIVE },
             include: {
@@ -198,13 +217,21 @@ export class RoomsService {
       }
     }
 
-    const { advertisedUntil, ...scalarFields } = dto;
+    if (dto.listingContactId) {
+      await this.assertListingContact(room.propertyId, dto.listingContactId);
+    }
+
+    const { advertisedUntil, availableFrom, attributes, ...scalarFields } = dto;
     const updated = await this.prisma.room.update({
       where: { id: roomId },
       data: {
         ...scalarFields,
+        ...(attributes !== undefined ? { attributes: attributes as Prisma.InputJsonValue } : {}),
         ...(advertisedUntil !== undefined
           ? { advertisedUntil: advertisedUntil ? new Date(advertisedUntil) : null }
+          : {}),
+        ...(availableFrom !== undefined
+          ? { availableFrom: availableFrom ? new Date(availableFrom) : null }
           : {}),
       },
       include: {
@@ -420,6 +447,38 @@ export class RoomsService {
     }
 
     return property;
+  }
+
+  /** Listing contact must be an org owner or a manager assigned to this property. */
+  private async assertListingContact(propertyId: string, contactUserId: string) {
+    const property = await this.prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { organizationId: true },
+    });
+    if (!property) {
+      throw new NotFoundException('Property not found');
+    }
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: {
+        organizationId_userId: { organizationId: property.organizationId, userId: contactUserId },
+      },
+    });
+    if (!membership) {
+      throw new BadRequestException('Listing contact must be a member of this property organization');
+    }
+    if (membership.role === Role.PROPERTY_OWNER) {
+      return;
+    }
+    if (membership.role === Role.PROPERTY_MANAGER) {
+      const assigned = await this.prisma.propertyManager.findFirst({
+        where: { propertyId, userId: contactUserId },
+      });
+      if (!assigned) {
+        throw new BadRequestException('Listing contact must be a manager assigned to this property');
+      }
+      return;
+    }
+    throw new BadRequestException('Listing contact must be a property owner or assigned manager');
   }
 
   private async getAccessiblePropertyIds(userId: string): Promise<string[]> {

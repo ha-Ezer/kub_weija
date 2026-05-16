@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { fetchMyBids } from '../services/bids';
 import { formatDisplayDate, formatGhc } from '../lib/format';
 import { Card } from '../components/ui/Card';
@@ -13,10 +14,26 @@ const statusTone: Record<string, string> = {
 };
 
 export function AgentBidsPage() {
+  const [searchParams] = useSearchParams();
+  const highlightId = searchParams.get('highlight');
+  const rowRefMap = useRef(new Map<string, HTMLDivElement>());
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['my-bids'],
     queryFn: () => fetchMyBids(1),
   });
+
+  useEffect(() => {
+    if (!highlightId || !data?.bids.length) return;
+    const el = rowRefMap.current.get(highlightId);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-cyan-500/40', 'rounded-xl');
+    const t = window.setTimeout(() => {
+      el.classList.remove('ring-2', 'ring-cyan-500/40', 'rounded-xl');
+    }, 2800);
+    return () => window.clearTimeout(t);
+  }, [highlightId, data?.bids]);
 
   return (
     <div className="space-y-6">
@@ -34,8 +51,8 @@ export function AgentBidsPage() {
       ) : !data?.bids.length ? (
         <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
           No bids yet.{' '}
-          <Link to="/vacancies" className="text-cyan-400 hover:text-cyan-300">
-            Browse vacancies
+          <Link to="/browse" className="text-cyan-400 hover:text-cyan-300">
+            Browse listings
           </Link>
         </Card>
       ) : (
@@ -45,7 +62,14 @@ export function AgentBidsPage() {
               const ad = b.vacancyAd;
               const tone = statusTone[b.status] ?? 'bg-slate-500/15 text-slate-300';
               return (
-                <div key={b.id} className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  key={b.id}
+                  ref={(el) => {
+                    if (el) rowRefMap.current.set(b.id, el);
+                    else rowRefMap.current.delete(b.id);
+                  }}
+                  className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-white">
                       {ad?.room.property.name ?? 'Listing'} · Room {ad?.room.roomNumber ?? '—'}
@@ -54,8 +78,11 @@ export function AgentBidsPage() {
                       Proposed ₵ {formatGhc(b.proposedRent)} · Move-in {formatDisplayDate(b.proposedMoveIn)} · Submitted{' '}
                       {formatDisplayDate(b.createdAt)}
                     </p>
-                    {ad?.id ? (
-                      <Link to={`/vacancies/${ad.id}`} className="mt-1 inline-block text-xs text-cyan-400 hover:text-cyan-300">
+                    {ad?.room?.id ? (
+                      <Link
+                        to={`/browse/${ad.room.id}`}
+                        className="mt-1 inline-block text-xs text-cyan-400 hover:text-cyan-300"
+                      >
                         View listing
                       </Link>
                     ) : null}

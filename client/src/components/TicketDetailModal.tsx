@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { resolveAppRole } from '../lib/nav';
 import type { User } from '../types';
 import { formatDisplayDate } from '../lib/format';
+import { TicketAttachmentsList } from './TicketAttachments';
 
 function statusLabel(s: TicketStatus) {
   return KANBAN_COLUMNS.find((c) => c.key === s)?.label ?? s;
@@ -117,7 +118,7 @@ export function TicketDetailModal({ ticketId, onClose }: Props) {
       await qc.invalidateQueries({ queryKey: ['tickets-my'] });
       await qc.invalidateQueries({ queryKey: ['tickets-grouped'] });
       setEditingDetails(false);
-      toast.push('Ticket updated', 'success');
+      toast.push('Issue updated', 'success');
     } catch (err) {
       toast.push(err instanceof Error ? err.message : 'Could not save', 'error');
     } finally {
@@ -146,11 +147,11 @@ export function TicketDetailModal({ ticketId, onClose }: Props) {
   const showEdit = data && user && canEditTicketDetails(user, data, appRole);
 
   return (
-    <Modal open={open} title={data?.title ?? 'Ticket details'} onClose={onClose} wide>
+    <Modal open={open} title={data?.title ?? 'Issue details'} onClose={onClose} wide>
       {!ticketId ? null : isLoading ? (
         <p className="text-sm text-slate-500">Loading…</p>
       ) : error ? (
-        <p className="text-sm text-red-300">{error instanceof Error ? error.message : 'Failed to load ticket'}</p>
+        <p className="text-sm text-red-300">{error instanceof Error ? error.message : 'Failed to load issue'}</p>
       ) : data ? (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -229,18 +230,10 @@ export function TicketDetailModal({ ticketId, onClose }: Props) {
             <p className="text-sm text-slate-500">No description — use Edit details to add one.</p>
           ) : null}
 
-          {data.attachments?.length ? (
+          {(data.attachments?.length ?? 0) > 0 ? (
             <div>
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Attachments</h3>
-              <ul className="mt-1 space-y-1">
-                {data.attachments.map((url) => (
-                  <li key={url}>
-                    <a href={url} target="_blank" rel="noreferrer" className="text-sm text-cyan-400 hover:text-cyan-300">
-                      {url}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <TicketAttachmentsList urls={data.attachments} className="mt-2" />
             </div>
           ) : null}
 
@@ -274,6 +267,9 @@ export function TicketDetailModal({ ticketId, onClose }: Props) {
                         </div>
                       </div>
                       <p className="mt-1 whitespace-pre-wrap text-sm text-slate-400">{c.body}</p>
+                      {(c.attachments?.length ?? 0) > 0 ? (
+                        <TicketAttachmentsList urls={c.attachments} compact className="mt-2" />
+                      ) : null}
                     </li>
                   );
                 })}

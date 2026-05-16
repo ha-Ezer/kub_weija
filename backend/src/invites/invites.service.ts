@@ -11,6 +11,12 @@ import { CreateInviteDto, InviteTenantDto } from './dto';
 import { randomBytes } from 'crypto';
 import { NotificationsService } from '../notifications';
 
+type TenantInviteDocument = {
+  title: string;
+  fileUrl: string;
+  fileType: string;
+};
+
 type TenantInvitePayload = {
   startDate: string;
   endDate: string;
@@ -18,6 +24,9 @@ type TenantInvitePayload = {
   deposit?: number;
   totalDue?: number;
   notes?: string | null;
+  fullName?: string | null;
+  phone?: string | null;
+  documents?: TenantInviteDocument[];
 };
 
 const INVITE_EXPIRY_DAYS = 7;
@@ -208,6 +217,17 @@ export class InvitesService {
       deposit: dto.deposit ?? 0,
       totalDue: dto.totalDue ?? 0,
       notes: dto.notes ?? null,
+      ...(dto.fullName?.trim() ? { fullName: dto.fullName.trim() } : {}),
+      ...(dto.phone?.trim() ? { phone: dto.phone.trim() } : {}),
+      ...(dto.documents?.length
+        ? {
+            documents: dto.documents.map((d) => ({
+              title: d.title.trim(),
+              fileUrl: d.fileUrl.trim(),
+              fileType: d.fileType,
+            })),
+          }
+        : {}),
     };
 
     const invite = await this.prisma.invite.create({
@@ -272,6 +292,44 @@ export class InvitesService {
     }
 
     return invite;
+  }
+
+  /**
+   * Public invite metadata for landing/register flows (no secrets beyond the URL token).
+   * Includes optional name/phone hints from tenant room invites when the inviter provided them.
+   */
+  async getPublicInvitePreview(token: string) {
+    const invite = await this.findByToken(token);
+    const prefill = this.tenantPrefillFromPayload(invite.role, invite.tenantInvitePayload);
+    return {
+      id: invite.id,
+      email: invite.email,
+      role: invite.role,
+      organization: invite.organization,
+      property: invite.property,
+      room: invite.room,
+      inviter: invite.inviter,
+      expiresAt: invite.expiresAt,
+      prefillFullName: prefill?.fullName ?? null,
+      prefillPhone: prefill?.phone ?? null,
+    };
+  }
+
+  private tenantPrefillFromPayload(
+    role: Role,
+    raw: Prisma.JsonValue | null | undefined,
+  ): { fullName?: string; phone?: string } | null {
+    if (role !== Role.TENANT || raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
+      return null;
+    }
+    const o = raw as Record<string, unknown>;
+    const fullName = typeof o.fullName === 'string' ? o.fullName.trim() : '';
+    const phone = typeof o.phone === 'string' ? o.phone.trim() : '';
+    if (!fullName && !phone) return null;
+    return {
+      ...(fullName ? { fullName } : {}),
+      ...(phone ? { phone } : {}),
+    };
   }
 
   async accept(token: string, userId: string) {
@@ -343,7 +401,19 @@ export class InvitesService {
 
         const u = await tx.user.findUnique({ where: { id: userId } });
 
-        await tx.tenancy.create({
+        const phone = payload.phone;
+        const fullName = payload.fullName;
+        if (phone || fullName) {
+          await tx.user.update({
+            where: { id: userId },
+            data: {
+              ...(phone ? { phone } : {}),
+              ...(fullName ? { fullName } : {}),
+            },
+          });
+        }
+
+        const tenancy = await tx.tenancy.create({
           data: {
             roomId: invite.roomId,
             tenantId: userId,
@@ -356,8 +426,23 @@ export class InvitesService {
             status: TenancyStatus.ACTIVE,
             notes: payload.notes ?? undefined,
             tenantEmail: u?.email,
+            telNumber: phone || undefined,
           },
         });
+
+        if (payload.documents?.length) {
+          for (const doc of payload.documents) {
+            await tx.tenancyDocument.create({
+              data: {
+                tenancyId: tenancy.id,
+                title: doc.title,
+                fileUrl: doc.fileUrl,
+                fileType: doc.fileType,
+                uploadedByUserId: invite.inviterId,
+              },
+            });
+          }
+        }
       }
     });
 
@@ -513,6 +598,13 @@ export class InvitesService {
     ) {
       throw new ForbiddenException('You do not have permission to send invitations');
     }
+
+    if (
+      targetRole === Role.PROPERTY_MANAGER &&
+      membership.role !== Role.PROPERTY_OWNER
+    ) {
+      throw new ForbiddenException('Only property owners can invite property managers');
+    }
   }
 
   private getInviteStatus(invite: { consumedAt: Date | null; expiresAt: Date }) {
@@ -539,6 +631,55 @@ export class InvitesService {
     if (typeof monthlyRent !== 'number' || monthlyRent < 0) {
       throw new BadRequestException('Invalid tenant invitation payload');
     }
+    const allowedTypes = new Set(['lease', 'id', 'receipt', 'other']);
+    let documents: TenantInviteDocument[] | undefined;
+    if (o.documents !== undefined) {
+      if (!Array.isArray(o.documents)) {
+        throw new BadRequestException('Invalid tenant invitation payload');
+      }
+      documents = [];
+      for (const item of o.documents) {
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+          throw new BadRequestException('Invalid tenant invitation payload');
+        }
+        const row = item as Record<string, unknown>;
+        const title = row.title;
+        const fileUrl = row.fileUrl;
+        const fileType = row.fileType;
+        if (typeof title !== 'string' || title.length > 200) {
+          throw new BadRequestException('Invalid tenant invitation payload');
+        }
+        if (typeof fileUrl !== 'string' || fileUrl.length > 2000) {
+          throw new BadRequestException('Invalid tenant invitation payload');
+        }
+        if (typeof fileType !== 'string' || !allowedTypes.has(fileType)) {
+          throw new BadRequestException('Invalid tenant invitation payload');
+        }
+        documents.push({ title: title.trim(), fileUrl: fileUrl.trim(), fileType });
+      }
+      if (documents.length > 20) {
+        throw new BadRequestException('Invalid tenant invitation payload');
+      }
+    }
+
+    let phone: string | undefined;
+    if (o.phone !== undefined && o.phone !== null) {
+      if (typeof o.phone !== 'string' || o.phone.length > 40) {
+        throw new BadRequestException('Invalid tenant invitation payload');
+      }
+      const t = o.phone.trim();
+      phone = t || undefined;
+    }
+
+    let fullName: string | undefined;
+    if (o.fullName !== undefined && o.fullName !== null) {
+      if (typeof o.fullName !== 'string' || o.fullName.length > 120) {
+        throw new BadRequestException('Invalid tenant invitation payload');
+      }
+      const n = o.fullName.trim();
+      fullName = n || undefined;
+    }
+
     return {
       startDate,
       endDate,
@@ -546,6 +687,9 @@ export class InvitesService {
       deposit: typeof o.deposit === 'number' ? o.deposit : 0,
       totalDue: typeof o.totalDue === 'number' ? o.totalDue : 0,
       notes: typeof o.notes === 'string' ? o.notes : o.notes === null ? null : undefined,
+      ...(fullName ? { fullName } : {}),
+      ...(phone ? { phone } : {}),
+      ...(documents?.length ? { documents } : {}),
     };
   }
 

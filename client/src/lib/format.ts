@@ -6,6 +6,23 @@ export function formatGhc(amount: string | number | null | undefined): string {
   });
 }
 
+/** Format a monetary amount using ISO 4217 currency (no locale-specific wording in the value). */
+export function formatMoney(amount: string | number | null | undefined, currencyCode: string): string {
+  const n = typeof amount === 'string' ? parseFloat(amount) : Number(amount ?? 0);
+  const v = Number.isFinite(n) ? n : 0;
+  const code = currencyCode && /^[A-Z]{3}$/.test(currencyCode) ? currencyCode : 'GHS';
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(v);
+  } catch {
+    return `${code} ${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  }
+}
+
 export function formatDisplayDate(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
