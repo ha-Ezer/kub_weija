@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Room } from '../types';
 import { Button } from './ui/Button';
@@ -6,17 +6,26 @@ import { Field } from './ui/Field';
 import { Modal } from './ui/Modal';
 import { RoomListingFields } from './RoomListingFields';
 import { createRoom, updateRoom, type CreateRoomInput, type UpdateRoomInput } from '../services/rooms';
-import { formatMoney } from '../lib/format';
-import { RENT_CURRENCY_CODES } from '../lib/currencies';
-import { fetchPropertyListingContacts } from '../services/properties';
-import { uploadFileToPropertiesFolder } from '../services/uploads';
 import { ROOM_BOOLEAN_ATTRIBUTES } from '../lib/propertyCategories';
+import { fetchProperty, fetchPropertyListingContacts } from '../services/properties';
+import {
+  formatBuildingExactAddress,
+  hasBuildingLocation,
+  roomUsesBuildingAddress,
+} from '../lib/propertyLocation';
+import { roomNumberTaken, suggestNextRoomNumber } from '../lib/roomNumbers';
+import { roomDisplayedOnWebsite } from '../lib/roomListing';
+import { uploadFileToPropertiesFolder } from '../services/uploads';
 import { useToast } from '../context/ToastContext';
 
 type Props = {
   open: boolean;
   onClose: () => void;
   initial: Room | null;
+  /** Copy fields from this room; requires a new room number. */
+  duplicateSource?: Room | null;
+  /** Room numbers already on the building (for duplicate suggestions and validation). */
+  existingRoomNumbers?: string[];
   /** Required when creating a room */
   propertyId: string | null;
   /** Organization default ISO currency (listing uses this when rent override is unset). */
@@ -50,10 +59,143 @@ function compactTrueAttrs(attrs: Record<string, boolean>): Record<string, unknow
   return o;
 }
 
+const MANAGED_ATTR_STRING_KEYS = ['listingSubtype', 'listingCondition'] as const;
+
+function buildRoomAttributes(
+  boolAttrs: Record<string, boolean>,
+  listingSubtype: string,
+  listingCondition: string,
+  existing?: Record<string, unknown> | null,
+): Record<string, unknown> {
+  const managedBool = new Set(ROOM_BOOLEAN_ATTRIBUTES.map((a) => a.key));
+  const prev =
+    existing && typeof existing === 'object' && !Array.isArray(existing)
+      ? { ...(existing as Record<string, unknown>) }
+      : {};
+  for (const k of managedBool) delete prev[k];
+  for (const k of MANAGED_ATTR_STRING_KEYS) delete prev[k];
+  const out: Record<string, unknown> = { ...prev, ...compactTrueAttrs(boolAttrs) };
+  const st = listingSubtype.trim();
+  if (st) out.listingSubtype = st;
+  const cond = listingCondition.trim();
+  if (cond) out.listingCondition = cond;
+  return out;
+}
+
+function roomDescriptionText(room: Room): string {
+  return (room.publicDescription || room.notes || room.protectedDescription || '').trim();
+}
+
+function applyRoomToForm(
+  room: Room,
+  setters: {
+    setRoomNo: (v: string) => void;
+    setFloor: (v: string) => void;
+    setBedrooms: (v: string) => void;
+    setBathrooms: (v: string) => void;
+    setMonthlyRent: (v: string) => void;
+    setListingDescription: (v: string) => void;
+    setCategory: (v: string) => void;
+    setToilets: (v: string) => void;
+    setSizeSqm: (v: string) => void;
+    setIsFurnished: (v: boolean) => void;
+    setBoolAttrs: (v: Record<string, boolean>) => void;
+    setListingSubtype: (v: string) => void;
+    setListingCondition: (v: string) => void;
+    setExactAddress: (v: string) => void;
+    setPublicImages: (v: string[]) => void;
+    setProtectedImages: (v: string[]) => void;
+    setDisplayOnWebsite: (v: boolean) => void;
+    setListingContactId: (v: string) => void;
+    setSecurityDeposit: (v: string) => void;
+    setAvailableFrom: (v: string) => void;
+    setRentCurrencyChoice: (v: string) => void;
+  },
+  roomNo: string,
+) {
+  setters.setRoomNo(roomNo);
+  setters.setFloor(room.floor || '');
+  setters.setBedrooms(String(room.bedrooms ?? 1));
+  setters.setBathrooms(String(room.bathrooms ?? 1));
+  setters.setMonthlyRent(String(room.monthlyRent ?? 0));
+  setters.setListingDescription(roomDescriptionText(room));
+  setters.setCategory(room.category || 'APARTMENT');
+  setters.setToilets(String(room.toilets ?? 1));
+  setters.setSizeSqm(room.sizeSqm != null && Number.isFinite(room.sizeSqm) ? String(room.sizeSqm) : '');
+  setters.setIsFurnished(room.isFurnished === true);
+  setters.setBoolAttrs(seedBoolAttrs(room.attributes));
+  setters.setListingSubtype(
+    typeof room.attributes?.listingSubtype === 'string' ? room.attributes.listingSubtype : '',
+  );
+  setters.setListingCondition(
+    typeof room.attributes?.listingCondition === 'string' ? room.attributes.listingCondition : '',
+  );
+  setters.setExactAddress(room.exactAddress || '');
+  setters.setPublicImages(room.publicImages?.length ? [...room.publicImages] : []);
+  setters.setProtectedImages(room.protectedImages?.length ? [...room.protectedImages] : []);
+  setters.setDisplayOnWebsite(roomDisplayedOnWebsite(room));
+  setters.setListingContactId(room.listingContactId || '');
+  setters.setSecurityDeposit(
+    room.securityDeposit != null && Number.isFinite(room.securityDeposit) ? String(room.securityDeposit) : '',
+  );
+  setters.setAvailableFrom(room.availableFrom || '');
+  setters.setRentCurrencyChoice(room.rentCurrency ?? '');
+}
+
+function createFormSetters(
+  setRoomNo: (v: string) => void,
+  setFloor: (v: string) => void,
+  setBedrooms: (v: string) => void,
+  setBathrooms: (v: string) => void,
+  setMonthlyRent: (v: string) => void,
+  setListingDescription: (v: string) => void,
+  setCategory: (v: string) => void,
+  setToilets: (v: string) => void,
+  setSizeSqm: (v: string) => void,
+  setIsFurnished: (v: boolean) => void,
+  setBoolAttrs: (v: Record<string, boolean>) => void,
+  setListingSubtype: (v: string) => void,
+  setListingCondition: (v: string) => void,
+  setExactAddress: (v: string) => void,
+  setPublicImages: (v: string[]) => void,
+  setProtectedImages: (v: string[]) => void,
+  setDisplayOnWebsite: (v: boolean) => void,
+  setListingContactId: (v: string) => void,
+  setSecurityDeposit: (v: string) => void,
+  setAvailableFrom: (v: string) => void,
+  setRentCurrencyChoice: (v: string) => void,
+) {
+  return {
+    setRoomNo,
+    setFloor,
+    setBedrooms,
+    setBathrooms,
+    setMonthlyRent,
+    setListingDescription,
+    setCategory,
+    setToilets,
+    setSizeSqm,
+    setIsFurnished,
+    setBoolAttrs,
+    setListingSubtype,
+    setListingCondition,
+    setExactAddress,
+    setPublicImages,
+    setProtectedImages,
+    setDisplayOnWebsite,
+    setListingContactId,
+    setSecurityDeposit,
+    setAvailableFrom,
+    setRentCurrencyChoice,
+  };
+}
+
 export function RoomFormModal({
   open,
   onClose,
   initial,
+  duplicateSource = null,
+  existingRoomNumbers = [],
   propertyId,
   organizationCurrency = 'GHS',
   onSaved,
@@ -64,28 +206,66 @@ export function RoomFormModal({
   const [bedrooms, setBedrooms] = useState('1');
   const [bathrooms, setBathrooms] = useState('1');
   const [monthlyRent, setMonthlyRent] = useState('0');
-  const [description, setDescription] = useState('');
+  const [listingDescription, setListingDescription] = useState('');
   const [busy, setBusy] = useState(false);
+  const [roomNoError, setRoomNoError] = useState<string | null>(null);
 
   const [category, setCategory] = useState('APARTMENT');
   const [toilets, setToilets] = useState('1');
   const [sizeSqm, setSizeSqm] = useState('');
   const [isFurnished, setIsFurnished] = useState(false);
   const [boolAttrs, setBoolAttrs] = useState<Record<string, boolean>>(() => seedBoolAttrs());
-  const [publicDescription, setPublicDescription] = useState('');
-  const [protectedDescription, setProtectedDescription] = useState('');
+  const [listingSubtype, setListingSubtype] = useState('');
+  const [listingCondition, setListingCondition] = useState('');
   const [exactAddress, setExactAddress] = useState('');
+  const [useBuildingLocation, setUseBuildingLocation] = useState(true);
   const [publicImages, setPublicImages] = useState<string[]>([]);
   const [protectedImages, setProtectedImages] = useState<string[]>([]);
-  const [readyToRent, setReadyToRent] = useState(false);
-  const [listedForRent, setListedForRent] = useState(false);
+  const [displayOnWebsite, setDisplayOnWebsite] = useState(false);
   const [listingContactId, setListingContactId] = useState('');
   const [securityDeposit, setSecurityDeposit] = useState('');
   const [availableFrom, setAvailableFrom] = useState('');
   const [uploadTarget, setUploadTarget] = useState<'public' | 'protected' | null>(null);
   const [rentCurrencyChoice, setRentCurrencyChoice] = useState('');
 
-  const effectivePropertyId = propertyId ?? initial?.propertyId ?? null;
+  const isDuplicate = Boolean(duplicateSource && !initial);
+  const formSetters = useMemo(
+    () =>
+      createFormSetters(
+        setRoomNo,
+        setFloor,
+        setBedrooms,
+        setBathrooms,
+        setMonthlyRent,
+        setListingDescription,
+        setCategory,
+        setToilets,
+        setSizeSqm,
+        setIsFurnished,
+        setBoolAttrs,
+        setListingSubtype,
+        setListingCondition,
+        setExactAddress,
+        setPublicImages,
+        setProtectedImages,
+        setDisplayOnWebsite,
+        setListingContactId,
+        setSecurityDeposit,
+        setAvailableFrom,
+        setRentCurrencyChoice,
+      ),
+    [],
+  );
+
+  const effectiveListingCurrency = rentCurrencyChoice || organizationCurrency;
+
+  const effectivePropertyId = propertyId ?? initial?.propertyId ?? duplicateSource?.propertyId ?? null;
+
+  const { data: building } = useQuery({
+    queryKey: ['property', effectivePropertyId],
+    queryFn: () => fetchProperty(effectivePropertyId!),
+    enabled: open && Boolean(effectivePropertyId),
+  });
 
   const { data: listingContacts = [], isLoading: listingContactsLoading } = useQuery({
     queryKey: ['listing-contacts', effectivePropertyId],
@@ -93,62 +273,61 @@ export function RoomFormModal({
     enabled: open && Boolean(effectivePropertyId),
   });
 
+  const buildingHasLocation = hasBuildingLocation(building);
+  const buildingLocationPreview =
+    building && buildingHasLocation ? formatBuildingExactAddress(building) : null;
+
   useEffect(() => {
     if (!open) return;
-    if (initial) {
-      setRoomNo(initial.room_no || '');
-      setFloor(initial.floor || '');
-      setBedrooms(String(initial.bedrooms ?? 1));
-      setBathrooms(String(initial.bathrooms ?? 1));
-      setMonthlyRent(String(initial.monthlyRent ?? 0));
-      setDescription(initial.notes || '');
-      setCategory(initial.category || 'APARTMENT');
-      setToilets(String(initial.toilets ?? 1));
-      setSizeSqm(initial.sizeSqm != null && Number.isFinite(initial.sizeSqm) ? String(initial.sizeSqm) : '');
-      setIsFurnished(initial.isFurnished === true);
-      setBoolAttrs(seedBoolAttrs(initial.attributes));
-      setPublicDescription(initial.publicDescription || '');
-      setProtectedDescription(initial.protectedDescription || '');
-      setExactAddress(initial.exactAddress || '');
-      setPublicImages(initial.publicImages?.length ? [...initial.publicImages] : []);
-      setProtectedImages(initial.protectedImages?.length ? [...initial.protectedImages] : []);
-      setReadyToRent(initial.readyToRent === true);
-      setListedForRent(initial.listedForRent === true);
-      setListingContactId(initial.listingContactId || '');
-      setSecurityDeposit(
-        initial.securityDeposit != null && Number.isFinite(initial.securityDeposit)
-          ? String(initial.securityDeposit)
-          : '',
-      );
-      setAvailableFrom(initial.availableFrom || '');
-      setRentCurrencyChoice(initial.rentCurrency ?? '');
+    setRoomNoError(null);
+    if (duplicateSource && !initial) {
+      const suggested = suggestNextRoomNumber(existingRoomNumbers, duplicateSource.room_no);
+      applyRoomToForm(duplicateSource, formSetters, suggested);
+    } else if (initial) {
+      applyRoomToForm(initial, formSetters, initial.room_no || '');
     } else {
       setRoomNo('');
       setFloor('');
       setBedrooms('1');
       setBathrooms('1');
       setMonthlyRent('0');
-      setDescription('');
+      setListingDescription('');
       setCategory('APARTMENT');
       setToilets('1');
       setSizeSqm('');
       setIsFurnished(false);
       setBoolAttrs(seedBoolAttrs());
-      setPublicDescription('');
-      setProtectedDescription('');
+      setListingSubtype('');
+      setListingCondition('');
       setExactAddress('');
       setPublicImages([]);
       setProtectedImages([]);
-      setReadyToRent(false);
-      setListedForRent(false);
+      setDisplayOnWebsite(false);
       setListingContactId('');
       setSecurityDeposit('');
       setAvailableFrom('');
       setRentCurrencyChoice('');
     }
-  }, [open, initial]);
+  }, [open, initial, duplicateSource, existingRoomNumbers, formSetters]);
 
-  const canSubmit = !!roomNo.trim() && !!effectivePropertyId && num(monthlyRent) >= 0;
+  useEffect(() => {
+    if (!open || !building) return;
+    const ref = initial ?? duplicateSource;
+    if (ref) {
+      setUseBuildingLocation(roomUsesBuildingAddress(ref.exactAddress, building));
+    } else {
+      setUseBuildingLocation(hasBuildingLocation(building));
+    }
+  }, [open, initial, duplicateSource, building]);
+
+  const numberConflict =
+    !initial && roomNo.trim() && roomNumberTaken(existingRoomNumbers, roomNo);
+
+  const canSubmit =
+    !!roomNo.trim() &&
+    !!effectivePropertyId &&
+    num(monthlyRent) >= 0 &&
+    !numberConflict;
 
   const onToggleAttr = useCallback((key: string, value: boolean) => {
     setBoolAttrs((prev) => ({ ...prev, [key]: value }));
@@ -170,15 +349,31 @@ export function RoomFormModal({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!effectivePropertyId || !canSubmit) return;
+    if (numberConflict) {
+      setRoomNoError('This room number is already used in this building.');
+      return;
+    }
     setBusy(true);
     try {
-      const attrs = compactTrueAttrs(boolAttrs);
+      const attrs = buildRoomAttributes(
+        boolAttrs,
+        listingSubtype,
+        listingCondition,
+        (initial ?? duplicateSource)?.attributes ?? null,
+      );
       const sizeVal = sizeSqm.trim() ? num(sizeSqm) : undefined;
       const dep = securityDeposit.trim() ? num(securityDeposit) : undefined;
       const avail = availableFrom.trim() || undefined;
+      const desc = listingDescription.trim();
 
       const listingRentOverride =
         rentCurrencyChoice && rentCurrencyChoice !== organizationCurrency ? rentCurrencyChoice : undefined;
+
+      const exactAddressForApi = useBuildingLocation
+        ? initial
+          ? ''
+          : undefined
+        : exactAddress.trim() || undefined;
 
       const marketplace = {
         category,
@@ -188,11 +383,11 @@ export function RoomFormModal({
         attributes: attrs,
         publicImages,
         protectedImages,
-        publicDescription: publicDescription.trim() || undefined,
-        protectedDescription: protectedDescription.trim() || undefined,
-        exactAddress: exactAddress.trim() || undefined,
-        readyToRent,
-        listedForRent,
+        publicDescription: desc || undefined,
+        protectedDescription: desc || undefined,
+        exactAddress: exactAddressForApi,
+        readyToRent: displayOnWebsite,
+        listedForRent: displayOnWebsite,
         securityDeposit: dep !== undefined && dep >= 0 ? dep : undefined,
         availableFrom: avail,
       };
@@ -204,7 +399,7 @@ export function RoomFormModal({
           floor: floor.trim() || undefined,
           bedrooms: int(bedrooms, 1),
           bathrooms: int(bathrooms, 1),
-          description: description.trim() || undefined,
+          description: desc || undefined,
           ...marketplace,
           listingContactId: listingContactId || null,
           rentCurrency: listingRentOverride ?? null,
@@ -218,7 +413,7 @@ export function RoomFormModal({
           floor: floor.trim() || undefined,
           bedrooms: int(bedrooms, 1),
           bathrooms: int(bathrooms, 1),
-          description: description.trim() || undefined,
+          description: desc || undefined,
           ...marketplace,
           ...(listingContactId ? { listingContactId } : {}),
           ...(listingRentOverride ? { rentCurrency: listingRentOverride } : {}),
@@ -232,19 +427,21 @@ export function RoomFormModal({
     }
   }
 
+  const modalTitle = initial ? 'Edit room' : isDuplicate ? 'Duplicate room' : 'Add room';
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       wide
-      title={initial ? 'Edit room' : 'Add room'}
+      title={modalTitle}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="primary" type="submit" form="room-form" disabled={busy || !canSubmit}>
-            {busy ? 'Saving…' : 'Save'}
+            {busy ? 'Saving…' : isDuplicate ? 'Create copy' : 'Save'}
           </Button>
         </>
       }
@@ -255,10 +452,31 @@ export function RoomFormModal({
             Select a property first to add a room.
           </p>
         ) : null}
+        {isDuplicate ? (
+          <p className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 px-3 py-2 text-sm text-cyan-100/90">
+            Copying from room <strong className="text-white">{duplicateSource?.room_no}</strong>. Choose a unique room
+            number — other fields are pre-filled.
+          </p>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Room number" value={roomNo} onChange={(e) => setRoomNo(e.target.value)} required />
+          <div>
+            <Field
+              label="Room number"
+              value={roomNo}
+              onChange={(e) => {
+                setRoomNo(e.target.value);
+                setRoomNoError(null);
+              }}
+              required
+            />
+            {roomNoError || numberConflict ? (
+              <p className="mt-1 text-xs text-rose-400">
+                {roomNoError ?? 'Room number already exists in this building.'}
+              </p>
+            ) : null}
+          </div>
           <Field
-            label={`Monthly rent (${organizationCurrency})`}
+            label={`Monthly rent (${effectiveListingCurrency})`}
             type="number"
             step="0.01"
             min={0}
@@ -266,50 +484,43 @@ export function RoomFormModal({
             onChange={(e) => setMonthlyRent(e.target.value)}
           />
         </div>
-        <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400">
-            Listing rent currency
-          </label>
-          <select
-            value={rentCurrencyChoice}
-            onChange={(e) => setRentCurrencyChoice(e.target.value)}
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-100 outline-none ring-cyan-500/40 focus:border-cyan-500/50 focus:ring-2"
-          >
-            <option value="">Same as organization ({organizationCurrency})</option>
-            {RENT_CURRENCY_CODES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-slate-600">
-            Public browse uses this ISO currency for the amount. Use the organization default unless this unit is
-            priced in another currency.
-          </p>
-        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Floor" value={floor} onChange={(e) => setFloor(e.target.value)} />
           <Field label="Bedrooms" type="number" min={0} value={bedrooms} onChange={(e) => setBedrooms(e.target.value)} />
           <Field label="Bathrooms" type="number" min={0} value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} />
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 text-sm text-slate-400">
-          Rent shown on the ledger uses active tenancy balances. Base rent for this space:{' '}
-          <span className="font-mono text-cyan-200">
-            {formatMoney(num(monthlyRent), rentCurrencyChoice || organizationCurrency)}
-          </span>{' '}
-          / month
-        </div>
+
         <label className="block space-y-1.5">
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Internal description</span>
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Description</span>
           <textarea
             rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            value={listingDescription}
+            onChange={(e) => setListingDescription(e.target.value)}
+            placeholder="Shown on the website and in your room notes…"
             className="w-full rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2.5 text-sm text-slate-100 outline-none ring-cyan-500/40 focus:border-cyan-500/50 focus:ring-2"
           />
         </label>
 
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-3">
+          <input
+            type="checkbox"
+            checked={displayOnWebsite}
+            onChange={(e) => setDisplayOnWebsite(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-cyan-500"
+          />
+          <span className="text-sm text-slate-300">
+            <span className="font-medium text-white">Display on Website</span>
+            <span className="mt-1 block text-xs text-slate-500">
+              Room appears on public browse; seekers can request viewings and unlock contact when listed.
+            </span>
+          </span>
+        </label>
+
         <RoomListingFields
+          rentCurrencyCode={effectiveListingCurrency}
+          organizationCurrency={organizationCurrency}
+          rentCurrencyChoice={rentCurrencyChoice}
+          onRentCurrencyChoice={setRentCurrencyChoice}
           category={category}
           onCategoryChange={setCategory}
           toilets={toilets}
@@ -320,12 +531,16 @@ export function RoomFormModal({
           onFurnishedChange={setIsFurnished}
           boolAttrs={boolAttrs}
           onToggleAttr={onToggleAttr}
-          publicDescription={publicDescription}
-          protectedDescription={protectedDescription}
-          onPublicDescription={setPublicDescription}
-          onProtectedDescription={setProtectedDescription}
+          listingSubtype={listingSubtype}
+          onListingSubtypeChange={setListingSubtype}
+          listingCondition={listingCondition}
+          onListingConditionChange={setListingCondition}
+          useBuildingLocation={useBuildingLocation}
+          onUseBuildingLocationChange={setUseBuildingLocation}
+          buildingLocationPreview={buildingLocationPreview}
+          hasBuildingLocation={buildingHasLocation}
           exactAddress={exactAddress}
-          onExactAddress={setExactAddress}
+          onExactAddressChange={setExactAddress}
           securityDeposit={securityDeposit}
           onSecurityDeposit={setSecurityDeposit}
           availableFrom={availableFrom}
@@ -337,20 +552,11 @@ export function RoomFormModal({
           onUploadPublic={(f) => void handleUpload('public', f)}
           onUploadProtected={(f) => void handleUpload('protected', f)}
           uploadTarget={uploadTarget}
-          readyToRent={readyToRent}
-          listedForRent={listedForRent}
-          onReadyToRent={setReadyToRent}
-          onListedForRent={setListedForRent}
           listingContactId={listingContactId}
           onListingContactId={setListingContactId}
           candidates={listingContacts}
           candidatesLoading={listingContactsLoading}
         />
-
-        <p className="text-xs text-slate-500">
-          Tenant names, lease dates, and payments are managed via tenancies — this form edits the room and marketplace
-          listing fields.
-        </p>
       </form>
     </Modal>
   );

@@ -12,6 +12,14 @@ import { CreateOrganizationDto, UpdateOrganizationDto, AddMemberDto } from './dt
 export class OrganizationsService {
   constructor(private prisma: PrismaService) {}
 
+  async isSlugTaken(slug: string): Promise<boolean> {
+    const existing = await this.prisma.organization.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    return Boolean(existing);
+  }
+
   async create(dto: CreateOrganizationDto, creatorId: string) {
     const existing = await this.prisma.organization.findUnique({
       where: { slug: dto.slug },

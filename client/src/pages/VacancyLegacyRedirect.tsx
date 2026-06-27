@@ -1,9 +1,10 @@
 import { Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getPublicVacancy } from '../services/publicVacancies';
+import { listingPath, MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 
 /**
- * Old `/vacancies/:vacancyAdId` URLs resolve to the room listing on `/browse/:roomId`.
+ * Old `/vacancies/:vacancyAdId` URLs resolve to the room listing at `/listing/:roomId`.
  */
 export function VacancyLegacyRedirect() {
   const { vacancyId } = useParams<{ vacancyId: string }>();
@@ -16,7 +17,7 @@ export function VacancyLegacyRedirect() {
   });
 
   if (!vacancyId) {
-    return <Navigate to="/browse" replace />;
+    return <Navigate to={MARKETPLACE_HOME} replace />;
   }
 
   if (isLoading) {
@@ -25,8 +26,8 @@ export function VacancyLegacyRedirect() {
 
   const roomId = data?.room?.id;
   if (!isError && roomId) {
-    return <Navigate to={`/browse/${roomId}`} replace />;
+    return <Navigate to={listingPath(roomId)} replace />;
   }
 
-  return <Navigate to="/browse" replace />;
+  return <Navigate to={MARKETPLACE_HOME} replace />;
 }

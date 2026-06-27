@@ -78,12 +78,12 @@ export function getMainNav(role: string, canManagePlatform = false): NavItem[] {
   const viewingsNav: NavItem = { to: '/viewings', label: 'Viewings', icon: CalendarClock, end: true };
 
   const ownerOps: NavItem[] = [
-    { to: '/properties', label: 'Properties', icon: Building2 },
+    { to: '/properties', label: 'Buildings', icon: Building2 },
     { to: '/rooms', label: 'Room ledger', icon: DoorOpen },
     { to: '/tenants', label: 'Tenants', icon: Users },
     ...(role === 'PROPERTY_OWNER' || role === 'SUPER_ADMIN' ? [team] : []),
     { to: '/tickets', label: 'Issues', icon: Ticket },
-    { to: '/browse', label: 'Listings', icon: LayoutGrid },
+    { to: '/', label: 'Listings', icon: LayoutGrid, end: true },
     tokensNav,
     myUnlocksNav,
     viewingsNav,
@@ -101,7 +101,7 @@ export function getMainNav(role: string, canManagePlatform = false): NavItem[] {
       return [
         dashboard,
         ...plat,
-        { to: '/browse', label: 'Room listings', icon: LayoutGrid },
+        { to: '/', label: 'Room listings', icon: LayoutGrid, end: true },
         tokensNav,
         myUnlocksNav,
         viewingsNav,
@@ -112,7 +112,7 @@ export function getMainNav(role: string, canManagePlatform = false): NavItem[] {
       return [
         dashboard,
         ...plat,
-        { to: '/browse', label: 'Find housing', icon: LayoutGrid },
+        { to: '/', label: 'Find housing', icon: LayoutGrid, end: true },
         tokensNav,
         myUnlocksNav,
         viewingsNav,

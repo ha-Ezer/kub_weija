@@ -5,17 +5,20 @@ import { useToast } from '../context/ToastContext';
 import { acceptInviteToken } from '../services/invites';
 import { safeRedirect } from '../lib/navigation';
 import { AppPageBackdrop } from '../components/AppPageBackdrop';
+import { fetchMe } from '../services/auth';
+import { updatePreferences } from '../services/preferences';
+import { getToken, getRefreshToken, setSession } from '../lib/session';
 
 /** Survives React StrictMode remount so we still have tokens after stripping the query string. */
 let oauthParamsCache: { access: string; refresh: string } | null = null;
 
-let oauthExchange: Promise<void> | null = null;
+let oauthExchange: Promise<unknown> | null = null;
 
 /** While true, skip the `if (user)` early redirect so invite handling can finish after OAuth. */
 let oauthPostLoginBusy = false;
 
 export function AuthCallbackPage() {
-  const { completeOAuth, user, ready } = useAuth();
+  const { completeOAuth, user, ready, refreshUser } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
   const [failed, setFailed] = useState(false);
@@ -47,7 +50,7 @@ export function AuthCallbackPage() {
     if (!oauthExchange) {
       oauthPostLoginBusy = true;
       oauthExchange = completeOAuth(access, refresh)
-        .then(async () => {
+        .then(async (me) => {
           oauthParamsCache = null;
           const pendingInvite = sessionStorage.getItem('oauth_invite_token');
           sessionStorage.removeItem('oauth_invite_token');
@@ -63,7 +66,41 @@ export function AuthCallbackPage() {
           } else {
             toast.push('Signed in', 'success');
           }
-          nav(safeRedirect(rawRedirect), { replace: true });
+
+          let meForNav = me;
+          const regIntent = sessionStorage.getItem('oauth_register_intent');
+          sessionStorage.removeItem('oauth_register_intent');
+          if (!pendingInvite && (regIntent === 'owner' || regIntent === 'seeker')) {
+            try {
+              await updatePreferences({ intent: regIntent });
+              meForNav = await fetchMe();
+              const t = getToken();
+              const r = getRefreshToken();
+              if (t) setSession(t, r, JSON.stringify(meForNav));
+              await refreshUser();
+            } catch {
+              /* keep meForNav as me */
+            }
+          }
+
+          let target = safeRedirect(rawRedirect);
+          if (!pendingInvite) {
+            const prefs = meForNav.preferences ?? {};
+            const intent = prefs.intent;
+            const hasMemberships = (meForNav.memberships?.length ?? 0) > 0;
+            const isDefaultDash = !rawRedirect || rawRedirect === '/dashboard';
+            if (isDefaultDash) {
+              if (intent === 'owner' && !prefs.onboarding?.ownerWizardCompleted) {
+                target = '/dashboard?onboarding=owner';
+              } else if (
+                (intent === 'seeker' || (intent === undefined && !hasMemberships)) &&
+                !prefs.onboarding?.seekerWelcomeSeen
+              ) {
+                target = '/?welcome=1';
+              }
+            }
+          }
+          nav(target, { replace: true });
         })
         .catch(() => {
           setFailed(true);
@@ -73,7 +110,7 @@ export function AuthCallbackPage() {
           oauthPostLoginBusy = false;
         });
     }
-  }, [ready, user, completeOAuth, nav, toast]);
+  }, [ready, user, completeOAuth, refreshUser, nav, toast]);
 
   if (failed) return <Navigate to="/login" replace />;
 

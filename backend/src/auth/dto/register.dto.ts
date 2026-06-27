@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, IsOptional } from 'class-validator';
+import { IsEmail, IsString, MinLength, IsOptional, IsIn } from 'class-validator';
 
 export class RegisterDto {
   @IsEmail()
@@ -15,4 +15,9 @@ export class RegisterDto {
   @IsString()
   @IsOptional()
   phone?: string;
+
+  /** Self-serve signup: seeker (marketplace) vs owner (landlord onboarding). Ignored for invite-based registration. */
+  @IsOptional()
+  @IsIn(['seeker', 'owner'])
+  intent?: 'seeker' | 'owner';
 }

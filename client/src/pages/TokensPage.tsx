@@ -14,6 +14,7 @@ import {
 } from '../services/tokens';
 import { formatGhc } from '../lib/format';
 import { ApiError } from '../lib/api';
+import { MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 
 function recommendedPackId(packs: TokenPack[]): string | null {
   if (packs.length === 0) return null;
@@ -129,7 +130,7 @@ export default function TokensPage() {
         <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Token wallet</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
           Purchase tokens to unlock listing contacts and request viewings.{' '}
-          <Link to="/browse" className="text-cyan-400 hover:underline">
+          <Link to={MARKETPLACE_HOME} className="text-cyan-400 hover:underline">
             Browse listings
           </Link>
         </p>

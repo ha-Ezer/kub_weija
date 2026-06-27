@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { acceptInviteToken } from '../services/invites';
+import { MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 import { safeRedirect } from '../lib/navigation';
 import { Button } from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
@@ -62,7 +63,12 @@ export function LoginPage() {
 
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-400/90">Kivah</p>
+          <Link
+            to={MARKETPLACE_HOME}
+            className="inline-block text-xs font-bold uppercase tracking-[0.35em] text-cyan-400/90 transition hover:text-cyan-300 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40"
+          >
+            Kivah
+          </Link>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-white">Sign in</h1>
           <p className="mt-2 text-sm text-slate-500">Tenancy operations console</p>
         </div>

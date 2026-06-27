@@ -16,6 +16,7 @@ export function CreatePropertyModal({ open, onClose, organizationId, onCreated }
   const toast = useToast();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
+  const [district, setDistrict] = useState('');
   const [city, setCity] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,7 @@ export function CreatePropertyModal({ open, onClose, organizationId, onCreated }
     if (!open) return;
     setName('');
     setAddress('');
+    setDistrict('');
     setCity('');
     setDescription('');
   }, [open]);
@@ -37,7 +39,9 @@ export function CreatePropertyModal({ open, onClose, organizationId, onCreated }
         organizationId,
         name: name.trim(),
         address: address.trim() || undefined,
+        district: district.trim() || undefined,
         city: city.trim() || undefined,
+        country: 'Ghana',
         description: description.trim() || undefined,
       });
       toast.push('Property created', 'success');
@@ -55,7 +59,7 @@ export function CreatePropertyModal({ open, onClose, organizationId, onCreated }
       open={open}
       onClose={onClose}
       wide
-      title="Add property"
+      title="Add building"
       footer={
         <>
           <Button variant="ghost" type="button" disabled={busy} onClick={onClose}>
@@ -72,8 +76,11 @@ export function CreatePropertyModal({ open, onClose, organizationId, onCreated }
       ) : null}
       <form id="create-property-form" className="space-y-4" onSubmit={(e) => void submit(e)}>
         <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <Field label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
-        <Field label="City" value={city} onChange={(e) => setCity(e.target.value)} />
+        <Field label="Street / address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shown after unlock when rooms use building address" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="District / area" value={district} onChange={(e) => setDistrict(e.target.value)} />
+          <Field label="City" value={city} onChange={(e) => setCity(e.target.value)} />
+        </div>
         <label className="block space-y-1.5">
           <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Description</span>
           <textarea

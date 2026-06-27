@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseUUIDPipe,
   ParseEnumPipe,
 } from '@nestjs/common';
@@ -26,6 +27,14 @@ export class OrganizationsController {
   @Get()
   async findAll(@CurrentUser() user: CurrentUserPayload) {
     return this.organizationsService.findAllForUser(user.id, user.canManagePlatform);
+  }
+
+  /** Whether an organization slug is already taken (derived client-side from display name). */
+  @Get('check-slug')
+  async checkSlug(@Query('slug') slug: string) {
+    const s = typeof slug === 'string' ? slug.trim() : '';
+    if (!s) return { taken: false };
+    return { taken: await this.organizationsService.isSlugTaken(s) };
   }
 
   @Get(':id')

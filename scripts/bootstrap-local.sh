@@ -12,7 +12,8 @@ if [[ ! -f backend/.env ]]; then
   echo "Set JWT_SECRET and JWT_REFRESH_SECRET to random strings before sharing this machine."
 fi
 
-echo "npm install (backend, client)..."
+echo "npm install (root, backend, client)..."
+npm install
 (cd backend && npm install)
 (cd client && npm install)
 

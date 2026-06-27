@@ -2,9 +2,10 @@ import { Link, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { OperationalShell } from './OperationalShell';
 import { AppPageBackdrop } from '../components/AppPageBackdrop';
+import { MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 
 /**
- * Public marketplace shell: room listings on `/browse`. Signed-in users use the main app shell instead.
+ * Public marketplace shell: listings at `/` (detail at `/listing/:roomId`). Signed-in users use OperationalShell.
  */
 export function MarketplaceLayout() {
   const { user, ready } = useAuth();
@@ -30,12 +31,12 @@ export function MarketplaceLayout() {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-slate-950 antialiased text-slate-100">
       <AppPageBackdrop variant="subtle" radialPreset="app" />
       <header className="relative z-10 flex shrink-0 items-center justify-between gap-4 border-b border-slate-800/80 bg-slate-950/90 px-4 py-3 backdrop-blur-sm md:px-8">
-        <Link to="/" className="text-[10px] font-semibold uppercase tracking-widest text-cyan-400/90">
+        <Link to={MARKETPLACE_HOME} className="text-[10px] font-semibold uppercase tracking-widest text-cyan-400/90">
           Kivah
         </Link>
         <div className="flex items-center gap-4 text-xs">
-          <Link to="/browse" className="text-slate-400 hover:text-white">
-            Browse listings
+          <Link to={MARKETPLACE_HOME} className="text-slate-400 hover:text-white">
+            All listings
           </Link>
           <Link to="/login" className="text-slate-400 hover:text-white">
             Sign in

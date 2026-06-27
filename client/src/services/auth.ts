@@ -19,11 +19,15 @@ export async function login(email: string, password: string): Promise<LoginRespo
 export async function register(
   email: string,
   password: string,
-  fullName?: string
+  fullName?: string,
+  intent?: 'seeker' | 'owner'
 ): Promise<LoginResponse> {
+  const body: Record<string, string> = { email, password };
+  if (fullName?.trim()) body.fullName = fullName.trim();
+  if (intent) body.intent = intent;
   return apiJson<LoginResponse>('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email, password, ...(fullName?.trim() ? { fullName: fullName.trim() } : {}) }),
+    body: JSON.stringify(body),
   });
 }
 

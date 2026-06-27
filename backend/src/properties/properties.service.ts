@@ -26,6 +26,7 @@ export class PropertiesService {
         name: dto.name,
         address: dto.address,
         city: dto.city,
+        district: dto.district,
         country: dto.country || 'Ghana',
         description: dto.description,
         amenities: dto.amenities || [],

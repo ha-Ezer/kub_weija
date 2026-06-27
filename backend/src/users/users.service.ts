@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma';
-import { UpdateUserDto, AdminUpdateUserDto } from './dto';
+import { UpdateUserDto, AdminUpdateUserDto, UpdatePreferencesDto } from './dto';
 
 @Injectable()
 export class UsersService {
@@ -125,6 +125,45 @@ export class UsersService {
     });
 
     return user;
+  }
+
+  async updatePreferences(userId: string, dto: UpdatePreferencesDto) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!row) {
+      throw new NotFoundException('User not found');
+    }
+
+    const current = (row.preferences as Record<string, unknown> | null) ?? {};
+    const onboarding = {
+      ...((current.onboarding as Record<string, unknown> | undefined) ?? {}),
+    };
+
+    if (dto.seekerWelcomeSeen !== undefined) {
+      onboarding.seekerWelcomeSeen = dto.seekerWelcomeSeen;
+    }
+    if (dto.ownerWizardCompleted !== undefined) {
+      onboarding.ownerWizardCompleted = dto.ownerWizardCompleted;
+    }
+    if (dto.ownerWizardStep !== undefined) {
+      onboarding.ownerWizardStep = dto.ownerWizardStep;
+    }
+
+    const preferences: Record<string, unknown> = { ...current, onboarding };
+    if (dto.intent !== undefined) {
+      preferences.intent = dto.intent;
+    }
+    if (dto.primaryOrganizationId !== undefined) {
+      preferences.primaryOrganizationId = dto.primaryOrganizationId;
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { preferences: preferences as Prisma.InputJsonValue },
+      select: { id: true, preferences: true },
+    });
   }
 
   async adminUpdate(userId: string, dto: AdminUpdateUserDto, adminId: string) {

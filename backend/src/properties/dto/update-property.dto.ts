@@ -15,6 +15,10 @@ export class UpdatePropertyDto {
 
   @IsOptional()
   @IsString()
+  district?: string;
+
+  @IsOptional()
+  @IsString()
   country?: string;
 
   @IsOptional()

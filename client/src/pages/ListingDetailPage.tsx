@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   MapPin,
@@ -30,6 +31,13 @@ import {
 } from '../services/listings';
 import { unlockContact } from '../services/unlocks';
 import { formatMoney } from '../lib/format';
+import { listingPath, MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
+import {
+  getActiveFacilities,
+  getListingMeta,
+  LISTING_META_ICONS,
+} from '../lib/listingFacilities';
+import { getMyViewings, type ViewingRequest, type ViewingStatus } from '../services/viewings';
 
 const PLACEHOLDER = '/placeholder-property.svg';
 
@@ -46,14 +54,37 @@ const categoryLabels: Record<PropertyCategory, string> = {
   SHORT_STAY: 'Short Stay',
 };
 
-function formatAttrKey(key: string): string {
-  return key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
+function viewingStatusLabel(status: ViewingStatus): string {
+  switch (status) {
+    case 'PENDING':
+      return 'Pending';
+    case 'CONFIRMED':
+      return 'Confirmed';
+    case 'DECLINED':
+      return 'Declined';
+    case 'COMPLETED':
+      return 'Completed';
+    case 'CANCELLED':
+      return 'Cancelled';
+    default:
+      return status;
+  }
+}
+
+function activeViewingForRoom(viewings: ViewingRequest[] | undefined, roomId: string): ViewingRequest | null {
+  if (!viewings?.length) return null;
+  const open = viewings.filter(
+    (v) => v.roomId === roomId && v.status !== 'CANCELLED' && v.status !== 'DECLINED',
+  );
+  if (open.length === 0) return null;
+  return open.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0] ?? null;
 }
 
 export function ListingDetailPage() {
   const { roomId } = useParams<{ roomId: string }>();
   const { user, refreshTokenBalance } = useAuth();
   const toast = useToast();
+  const queryClient = useQueryClient();
 
   const [listing, setListing] = useState<ListingWithUnlock | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,6 +92,24 @@ export function ListingDetailPage() {
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [showViewingModal, setShowViewingModal] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [localViewing, setLocalViewing] = useState<ViewingRequest | null>(null);
+
+  const { data: myViewings } = useQuery({
+    queryKey: ['viewings', 'mine'],
+    queryFn: getMyViewings,
+    enabled: Boolean(user && roomId),
+  });
+
+  const roomViewing = useMemo(
+    () => localViewing ?? activeViewingForRoom(myViewings, roomId ?? ''),
+    [localViewing, myViewings, roomId],
+  );
+
+  const isListingContact = useMemo(() => {
+    const contactEmail = listing?.unlockDetails?.contactInfo?.email;
+    if (!contactEmail || !user?.email) return false;
+    return contactEmail.trim().toLowerCase() === user.email.trim().toLowerCase();
+  }, [listing?.unlockDetails?.contactInfo?.email, user?.email]);
 
   const fetchListing = useCallback(async () => {
     if (!roomId) return;
@@ -83,7 +132,16 @@ export function ListingDetailPage() {
 
   useEffect(() => {
     setSelectedImage(0);
+    setLocalViewing(null);
   }, [roomId]);
+
+  const handleViewingSuccess = useCallback(
+    (viewing: ViewingRequest) => {
+      setLocalViewing(viewing);
+      void queryClient.invalidateQueries({ queryKey: ['viewings'] });
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
     if (!listing) return;
@@ -102,7 +160,7 @@ export function ListingDetailPage() {
     document.title = `${listing.property.name} · ${listing.roomNumber} · Kivah`;
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const canonicalPath = `/browse/${roomId}`;
+    const canonicalPath = listingPath(roomId);
     const pageUrl = origin ? `${origin}${canonicalPath}` : canonicalPath;
     const ogTitle = `${listing.property.name} · ${listing.roomNumber}`;
     const descSnippet =
@@ -169,8 +227,8 @@ export function ListingDetailPage() {
     return (
       <div className="text-sm text-slate-400">
         Missing listing id.{' '}
-        <Link to="/browse" className="text-cyan-400 hover:underline">
-          Back to browse
+        <Link to={MARKETPLACE_HOME} className="text-cyan-400 hover:underline">
+          Back to listings
         </Link>
       </div>
     );
@@ -190,11 +248,11 @@ export function ListingDetailPage() {
       <div className="rounded-lg border border-red-500/50 bg-red-500/10 p-8 text-center">
         <p className="text-lg text-red-400">{error ?? 'Listing not found'}</p>
         <Link
-          to="/browse"
+          to={MARKETPLACE_HOME}
           className="mt-4 inline-flex items-center gap-2 text-sm text-cyan-400 hover:underline"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to browse
+          Back to listings
         </Link>
       </div>
     );
@@ -207,10 +265,53 @@ export function ListingDetailPage() {
   const currentImage = allImages[selectedImage] || PLACEHOLDER;
   const location = [listing.property.district, listing.property.city].filter(Boolean).join(', ');
   const attrs = listing.attributes && typeof listing.attributes === 'object' ? listing.attributes : {};
+  const facilities = getActiveFacilities(attrs);
+  const listingMeta = getListingMeta(attrs);
+  const LayoutIcon = LISTING_META_ICONS.layout;
+  const ConditionIcon = LISTING_META_ICONS.condition;
+
+  const viewingSection = (() => {
+    if (!listing?.unlocked) return null;
+    if (isListingContact) {
+      return (
+        <p className="mt-4 text-sm text-slate-400">
+          You are the listing contact for this property. Manage incoming requests under{' '}
+          <Link to="/viewings" className="font-medium text-cyan-400 hover:underline">
+            Viewings → Hosting
+          </Link>
+          .
+        </p>
+      );
+    }
+    if (roomViewing) {
+      return (
+        <div className="mt-4 space-y-2 rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-3 py-3">
+          <p className="text-sm font-medium text-cyan-100">
+            Viewing request · {viewingStatusLabel(roomViewing.status)}
+          </p>
+          <p className="text-xs text-slate-400">
+            Proposed {new Date(roomViewing.proposedDate).toLocaleString()}
+          </p>
+          <Link
+            to={`/viewings?highlight=${encodeURIComponent(roomViewing.id)}`}
+            className="inline-flex w-full items-center justify-center rounded-lg border border-cyan-500/40 bg-slate-900/60 px-4 py-2.5 text-sm font-medium text-cyan-200 hover:bg-slate-800/80"
+          >
+            View request status
+          </Link>
+        </div>
+      );
+    }
+    return (
+      <Button onClick={() => setShowViewingModal(true)} className="mt-4 w-full">
+        <Calendar className="mr-2 h-4 w-4" />
+        Schedule a viewing
+      </Button>
+    );
+  })();
 
   const copyListingUrl = () => {
     if (!roomId) return;
-    const url = `${window.location.origin}/browse/${roomId}`;
+    const url = `${window.location.origin}${listingPath(roomId)}`;
     void navigator.clipboard.writeText(url).then(
       () => toast.push('Listing link copied', 'success'),
       () => toast.push('Could not copy link', 'error'),
@@ -220,9 +321,9 @@ export function ListingDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <Link to="/browse" className="inline-flex items-center gap-2 text-slate-400 hover:text-cyan-400">
+        <Link to={MARKETPLACE_HOME} className="inline-flex items-center gap-2 text-slate-400 hover:text-cyan-400">
           <ArrowLeft className="h-4 w-4" />
-          Back to browse
+          Back to listings
         </Link>
         <Button variant="secondary" type="button" className="text-xs" onClick={copyListingUrl}>
           <Link2 className="mr-2 h-3.5 w-3.5" />
@@ -331,20 +432,41 @@ export function ListingDetailPage() {
               </div>
             ) : null}
 
-            {Object.keys(attrs).length > 0 ? (
+            {listingMeta.subtypeLabel || listingMeta.conditionLabel || facilities.length > 0 ? (
               <div className="mt-6">
                 <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                  Features &amp; amenities
+                  Facilities &amp; finish
                 </h3>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(attrs).map(([key, value]) =>
-                    value === true ? (
-                      <span key={key} className="rounded-full bg-cyan-500/10 px-3 py-1 text-sm text-cyan-400">
-                        {formatAttrKey(key)}
+                {(listingMeta.subtypeLabel || listingMeta.conditionLabel) && (
+                  <div className="mb-4 flex flex-wrap gap-2">
+                    {listingMeta.subtypeLabel ? (
+                      <span className="inline-flex items-center gap-2 rounded-full bg-indigo-500/15 px-3 py-1.5 text-sm text-indigo-200 ring-1 ring-indigo-500/25">
+                        <LayoutIcon className="h-4 w-4 shrink-0 text-indigo-300" />
+                        {listingMeta.subtypeLabel}
                       </span>
-                    ) : null,
-                  )}
-                </div>
+                    ) : null}
+                    {listingMeta.conditionLabel ? (
+                      <span className="inline-flex items-center gap-2 rounded-full bg-amber-500/10 px-3 py-1.5 text-sm text-amber-100 ring-1 ring-amber-500/25">
+                        <ConditionIcon className="h-4 w-4 shrink-0 text-amber-300" />
+                        {listingMeta.conditionLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+                {facilities.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                    {facilities.map(({ key, label, icon: Icon }) => (
+                      <div
+                        key={key}
+                        className="rounded-lg bg-slate-900/50 p-3 text-center"
+                        title={label}
+                      >
+                        <Icon className="mx-auto h-6 w-6 text-cyan-400/90" aria-hidden />
+                        <p className="mt-2 text-xs leading-snug text-slate-400">{label}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -399,10 +521,7 @@ export function ListingDetailPage() {
                   <Clock className="h-3 w-3 shrink-0" />
                   Access expires {new Date(listing.unlockDetails.expiresAt).toLocaleString()}
                 </p>
-                <Button onClick={() => setShowViewingModal(true)} className="mt-4 w-full">
-                  <Calendar className="mr-2 h-4 w-4" />
-                  Request viewing
-                </Button>
+                {viewingSection}
               </>
             ) : listing.unlocked && listing.unlockDetails && !listing.unlockDetails.contactInfo ? (
               <>
@@ -414,10 +533,7 @@ export function ListingDetailPage() {
                   This listing is unlocked, but no contact person is on file yet. You can still use the address and
                   photos above.
                 </p>
-                <Button onClick={() => setShowViewingModal(true)} className="mt-4 w-full">
-                  <Calendar className="mr-2 h-4 w-4" />
-                  Request viewing
-                </Button>
+                {viewingSection}
               </>
             ) : (
               <>
@@ -436,7 +552,7 @@ export function ListingDetailPage() {
                 ) : (
                   <div className="space-y-2">
                     <Link
-                      to={`/login?redirect=${encodeURIComponent(`/browse/${roomId}`)}`}
+                      to={`/login?redirect=${encodeURIComponent(listingPath(roomId))}`}
                       className="flex w-full items-center justify-center rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/15 hover:brightness-110"
                     >
                       Sign in to unlock
@@ -483,6 +599,7 @@ export function ListingDetailPage() {
         onClose={() => setShowViewingModal(false)}
         roomId={roomId}
         propertyLabel={`${listing.property.name} · Unit ${listing.roomNumber}`}
+        onSuccess={handleViewingSuccess}
       />
     </div>
   );

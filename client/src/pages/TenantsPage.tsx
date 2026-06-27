@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { OrganizationSummary, PropertySummary } from '../types';
 import { fetchOrganizations } from '../services/organizations';
 import { fetchProperties } from '../services/properties';
@@ -23,6 +23,9 @@ function statusBadge(status: string, label?: string) {
 export function TenantsPage() {
   const toast = useToast();
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const orgFromUrl = searchParams.get('org');
+  const propertyFromUrl = searchParams.get('property');
   const platformScope = Boolean(user?.canManagePlatform ?? user?.isSuperAdmin);
   const [orgs, setOrgs] = useState<OrganizationSummary[]>([]);
   const [properties, setProperties] = useState<PropertySummary[]>([]);
@@ -89,8 +92,22 @@ export function TenantsPage() {
   }, [loadMeta]);
 
   useEffect(() => {
+    if (!orgs.length || !orgFromUrl) return;
+    if (orgs.some((o) => o.id === orgFromUrl)) {
+      setSelectedOrgId(orgFromUrl);
+    }
+  }, [orgs, orgFromUrl]);
+
+  useEffect(() => {
     void loadProperties(selectedOrgId);
   }, [loadProperties, selectedOrgId]);
+
+  useEffect(() => {
+    if (!properties.length || !propertyFromUrl) return;
+    if (properties.some((p) => p.id === propertyFromUrl)) {
+      setSelectedPropertyId(propertyFromUrl);
+    }
+  }, [properties, propertyFromUrl]);
 
   useEffect(() => {
     void loadTenancies();

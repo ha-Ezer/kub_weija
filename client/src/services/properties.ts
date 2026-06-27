@@ -29,11 +29,30 @@ export async function createProperty(body: {
   organizationId: string;
   name: string;
   address?: string;
+  district?: string;
   city?: string;
+  country?: string;
   description?: string;
 }): Promise<PropertySummary> {
   return apiJson<PropertySummary>('/properties', {
     method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateProperty(
+  id: string,
+  body: {
+    name?: string;
+    address?: string;
+    district?: string;
+    city?: string;
+    country?: string;
+    description?: string;
+  },
+): Promise<PropertyDetail> {
+  return apiJson<PropertyDetail>(`/properties/${encodeURIComponent(id)}`, {
+    method: 'PUT',
     body: JSON.stringify(body),
   });
 }

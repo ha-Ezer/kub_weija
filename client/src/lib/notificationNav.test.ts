@@ -8,8 +8,8 @@ describe('hrefForNotification', () => {
     );
   });
 
-  it('links expired unlock to browse when roomId present', () => {
-    expect(hrefForNotification('CONTACT_UNLOCK_EXPIRED', { roomId: 'room-9' })).toBe('/browse/room-9');
+  it('links expired unlock to listing when roomId present', () => {
+    expect(hrefForNotification('CONTACT_UNLOCK_EXPIRED', { roomId: 'room-9' })).toBe('/listing/room-9');
   });
 
   it('falls back for expired unlock without room', () => {

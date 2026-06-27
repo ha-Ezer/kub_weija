@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, ClipboardList, DoorOpen, Ticket, TrendingUp, Wallet, Users } from 'lucide-react';
@@ -15,6 +15,12 @@ import { Card } from '../components/ui/Card';
 import { StatCard } from '../components/StatCard';
 import { PropertyCard } from '../components/PropertyCard';
 import { formatDisplayDate, formatGhc } from '../lib/format';
+import { Button } from '../components/ui/Button';
+import { Select } from '../components/ui/Select';
+import { CreateOrganizationModal } from '../components/CreateOrganizationModal';
+import { OwnerOnboardingWizard } from '../components/OwnerOnboardingWizard';
+import { pickDefaultOrganizationId } from '../lib/organizationSelection';
+import { updatePreferences } from '../services/preferences';
 
 function AgentDashboardHome() {
   const toast = useToast();
@@ -246,17 +252,15 @@ function TenantDashboardHome() {
 export function DashboardPage() {
   const { user } = useAuth();
   const role = resolveAppRole(user);
+  const [ownerDashboardKey, setOwnerDashboardKey] = useState(0);
 
+  let body: ReactNode;
   if (role === 'REAL_ESTATE_AGENT') {
-    return <AgentDashboardHome />;
-  }
-
-  if (role === 'TENANT') {
-    return <TenantDashboardHome />;
-  }
-
-  if (role === 'SUPER_ADMIN' && !user?.impersonation) {
-    return (
+    body = <AgentDashboardHome />;
+  } else if (role === 'TENANT') {
+    body = <TenantDashboardHome />;
+  } else if (role === 'SUPER_ADMIN' && !user?.impersonation) {
+    body = (
       <div className="space-y-4">
         <div className="rounded-xl border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-sm text-violet-100">
           <span className="font-medium text-white">Platform super admin</span>
@@ -269,16 +273,25 @@ export function DashboardPage() {
             <span className="font-medium text-white">Job queues</span> in the sidebar.
           </span>
         </div>
-        <OwnerManagerDashboard />
+        <OwnerManagerDashboard key={ownerDashboardKey} />
       </div>
     );
+  } else {
+    body = <OwnerManagerDashboard key={ownerDashboardKey} />;
   }
 
-  return <OwnerManagerDashboard />;
+  return (
+    <>
+      {body}
+      <OwnerOnboardingWizard onFinished={() => setOwnerDashboardKey((k) => k + 1)} />
+    </>
+  );
 }
 
 function OwnerManagerDashboard() {
   const toast = useToast();
+  const { user, refreshUser } = useAuth();
+  const [createOrgOpen, setCreateOrgOpen] = useState(false);
   const [orgs, setOrgs] = useState<OrganizationSummary[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState('');
   const [properties, setProperties] = useState<PropertySummary[]>([]);
@@ -288,14 +301,13 @@ function OwnerManagerDashboard() {
     try {
       const list = await fetchOrganizations();
       setOrgs(list);
-      setSelectedOrgId((prev) => {
-        if (prev && list.some((o) => o.id === prev)) return prev;
-        return list[0]?.id ?? '';
-      });
+      setSelectedOrgId((prev) =>
+        pickDefaultOrganizationId(list, user?.preferences?.primaryOrganizationId, prev),
+      );
     } catch (e) {
       toast.push(e instanceof Error ? e.message : 'Failed to load organizations', 'error');
     }
-  }, [toast]);
+  }, [toast, user?.preferences?.primaryOrganizationId]);
 
   const loadProperties = useCallback(async () => {
     if (!selectedOrgId) {
@@ -336,6 +348,8 @@ function OwnerManagerDashboard() {
     [orgs, selectedOrgId],
   );
 
+  const orgSelectOptions = useMemo(() => orgs.map((o) => ({ value: o.id, label: o.name })), [orgs]);
+
   const { data: openTicketCount, isPending: openTicketsLoading } = useQuery({
     queryKey: ['dashboard-open-tickets', selectedOrgId],
     queryFn: () => fetchOpenTicketsCountForOrganization(selectedOrgId),
@@ -351,21 +365,22 @@ function OwnerManagerDashboard() {
             Snapshot for the selected organization: property footprint, open maintenance issues, and team size.
           </p>
         </div>
-        <label className="flex min-w-[12rem] flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-          Organization
-          <select
+        <div className="flex min-w-[12rem] flex-col gap-1">
+          <span id="dashboard-org-label" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Organization
+          </span>
+          <Select
+            aria-labelledby="dashboard-org-label"
             value={selectedOrgId}
-            onChange={(e) => setSelectedOrgId(e.target.value)}
-            className="rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 py-2.5 text-sm font-normal text-slate-100 outline-none ring-cyan-500/30 focus:ring-2"
-          >
-            {orgs.length === 0 ? <option value="">No organizations</option> : null}
-            {orgs.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(id) => {
+              setSelectedOrgId(id);
+              void updatePreferences({ primaryOrganizationId: id }).then(() => refreshUser());
+            }}
+            options={orgSelectOptions}
+            emptyLabel="No organizations"
+            placeholder="Select organization"
+          />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -399,7 +414,7 @@ function OwnerManagerDashboard() {
 
       <div>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold text-white">Your properties</h2>
+          <h2 className="text-lg font-semibold text-white">Your buildings</h2>
           <Link
             to="/properties"
             className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-600/80 bg-slate-900/60 px-4 py-2.5 text-xs text-slate-100 transition hover:bg-slate-800/80"
@@ -410,13 +425,21 @@ function OwnerManagerDashboard() {
 
         {orgs.length === 0 ? (
           <Card className="border-slate-800/80 p-6 text-sm text-slate-400">
-            No organization membership yet. Ask an admin to invite you, or use a seeded demo account.
+            <p className="text-slate-300">You are not in any organization yet.</p>
+            <p className="mt-2">
+              <span className="text-slate-500">Listing properties on Kivah? </span>
+              Create an organization to become the property owner, then add properties and rooms. If someone invited
+              you, accept their email invite instead.
+            </p>
+            <Button variant="primary" className="mt-4" type="button" onClick={() => setCreateOrgOpen(true)}>
+              Create organization
+            </Button>
           </Card>
         ) : loading ? (
           <div className="py-16 text-center text-sm text-slate-500">Loading…</div>
         ) : properties.length === 0 ? (
           <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
-            No properties in this organization.{' '}
+            No buildings in this organization yet.{' '}
             <Link to="/properties" className="text-cyan-400 hover:text-cyan-300">
               Add one
             </Link>
@@ -430,6 +453,15 @@ function OwnerManagerDashboard() {
           </div>
         )}
       </div>
+
+      <CreateOrganizationModal
+        open={createOrgOpen}
+        onClose={() => setCreateOrgOpen(false)}
+        onCreated={() => {
+          void loadOrgs();
+          void refreshUser();
+        }}
+      />
     </div>
   );
 }

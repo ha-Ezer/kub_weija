@@ -1,4 +1,6 @@
 /** Build in-app path from notification type + JSON `data` (matches backend payloads). */
+import { listingPath, MARKETPLACE_HOME } from './marketplaceRoutes';
+
 export function hrefForNotification(type: string, data: Record<string, unknown> | null | undefined): string {
   const d = data ?? {};
   const str = (k: string): string | undefined => (typeof d[k] === 'string' ? (d[k] as string) : undefined);
@@ -36,9 +38,9 @@ export function hrefForNotification(type: string, data: Record<string, unknown> 
     }
     case 'BID_SUBMITTED': {
       const roomId = str('roomId');
-      if (roomId) return `/browse/${encodeURIComponent(roomId)}`;
+      if (roomId) return listingPath(roomId);
       const vacancyAdId = str('vacancyAdId');
-      return vacancyAdId ? `/vacancies/${encodeURIComponent(vacancyAdId)}` : '/browse';
+      return vacancyAdId ? `/vacancies/${encodeURIComponent(vacancyAdId)}` : MARKETPLACE_HOME;
     }
     case 'BID_REJECTED':
     case 'BID_WON':
@@ -46,7 +48,7 @@ export function hrefForNotification(type: string, data: Record<string, unknown> 
       const bidId = str('bidId');
       if (bidId) return `/bids?highlight=${encodeURIComponent(bidId)}`;
       const roomId = str('roomId');
-      if (roomId) return `/browse/${encodeURIComponent(roomId)}`;
+      if (roomId) return listingPath(roomId);
       const vacancyAdId = str('vacancyAdId');
       return vacancyAdId ? `/vacancies/${encodeURIComponent(vacancyAdId)}` : '/bids';
     }
@@ -54,9 +56,9 @@ export function hrefForNotification(type: string, data: Record<string, unknown> 
       return '/tenants';
     case 'VACANCY_PUBLISHED': {
       const roomId = str('roomId');
-      if (roomId) return `/browse/${encodeURIComponent(roomId)}`;
+      if (roomId) return listingPath(roomId);
       const vacancyAdId = str('vacancyAdId');
-      return vacancyAdId ? `/vacancies/${encodeURIComponent(vacancyAdId)}` : '/browse';
+      return vacancyAdId ? `/vacancies/${encodeURIComponent(vacancyAdId)}` : MARKETPLACE_HOME;
     }
     case 'VIEWING_REQUEST':
     case 'VIEWING_CONFIRMED':
@@ -68,7 +70,7 @@ export function hrefForNotification(type: string, data: Record<string, unknown> 
     }
     case 'CONTACT_UNLOCK_EXPIRED': {
       const roomId = str('roomId');
-      if (roomId) return `/browse/${encodeURIComponent(roomId)}`;
+      if (roomId) return listingPath(roomId);
       return '/my-unlocks';
     }
     default:

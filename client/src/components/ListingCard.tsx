@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { MapPin, Bed, Bath, Square, Tag } from 'lucide-react';
 import type { PublicListing, PropertyCategory } from '../services/listings';
 import { formatMoney } from '../lib/format';
+import { getActiveFacilities } from '../lib/listingFacilities';
+import { listingPath } from '../lib/marketplaceRoutes';
 
 const PLACEHOLDER = '/placeholder-property.svg';
 
@@ -34,10 +36,11 @@ const categoryColors: Record<PropertyCategory, string> = {
 export function ListingCard({ listing }: { listing: PublicListing }) {
   const imageUrl = listing.images[0] || PLACEHOLDER;
   const location = [listing.property.district, listing.property.city].filter(Boolean).join(', ');
+  const topFacilities = getActiveFacilities(listing.attributes).slice(0, 4);
 
   return (
     <Link
-      to={`/browse/${listing.id}`}
+      to={listingPath(listing.id)}
       className="group block overflow-hidden rounded-xl border border-slate-700/50 bg-slate-800/50 transition-all hover:border-cyan-500/50 hover:shadow-lg hover:shadow-cyan-500/10"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-900">
@@ -97,6 +100,12 @@ export function ListingCard({ listing }: { listing: PublicListing }) {
               Furnished
             </span>
           ) : null}
+          {topFacilities.map(({ key, label, icon: Icon }) => (
+            <span key={key} className="flex items-center gap-1" title={label}>
+              <Icon className="h-4 w-4 shrink-0 text-cyan-500/80" aria-hidden />
+              <span className="sr-only">{label}</span>
+            </span>
+          ))}
         </div>
       </div>
     </Link>

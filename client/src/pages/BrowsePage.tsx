@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button';
 import { useToast } from '../context/ToastContext';
 import { ApiError } from '../lib/api';
 import { RENT_CURRENCY_SET, type RentCurrencyCode } from '../lib/currencies';
+import { SeekerWelcomeModal } from '../components/SeekerWelcomeModal';
+import { LISTING_BOOLEAN_FILTER_KEYS } from '../lib/propertyCategories';
 
 const SORT_OPTIONS: Filters['sortBy'][] = ['newest', 'price_asc', 'price_desc'];
 
@@ -69,17 +71,19 @@ export default function BrowsePage() {
     const bathrooms = searchParams.get('bathrooms');
     if (bathrooms) filters.bathrooms = Number(bathrooms);
 
-    for (const key of [
-      'furnished',
-      'internetReady',
-      'parking',
-      'security',
-      'backupPower',
-      'airConditioning',
-      'petAllowed',
-    ] as const) {
-      if (searchParams.get(key) === 'true') filters[key] = true;
+    for (const key of LISTING_BOOLEAN_FILTER_KEYS) {
+      if (searchParams.get(key) === 'true') (filters as Record<string, unknown>)[key] = true;
     }
+
+    const furn = searchParams.get('furnished');
+    if (furn === 'true') filters.furnished = true;
+    else if (furn === 'false') filters.furnished = false;
+
+    const listingSubtype = searchParams.get('listingSubtype');
+    if (listingSubtype) filters.listingSubtype = listingSubtype;
+
+    const listingCondition = searchParams.get('listingCondition');
+    if (listingCondition) filters.listingCondition = listingCondition;
 
     return filters;
   }, [searchParams]);
@@ -165,7 +169,7 @@ export default function BrowsePage() {
   };
 
   useEffect(() => {
-    document.title = 'Browse properties · Kivah';
+    document.title = 'Find your next property · Kivah';
   }, []);
 
   const copySearchLink = () => {
@@ -179,7 +183,8 @@ export default function BrowsePage() {
   const currentPage = filters.page ?? 1;
 
   return (
-    <div className="space-y-6">
+    <>
+      <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Find your next property</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
@@ -276,5 +281,7 @@ export default function BrowsePage() {
         </>
       ) : null}
     </div>
+      <SeekerWelcomeModal />
+    </>
   );
 }

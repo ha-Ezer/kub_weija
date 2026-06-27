@@ -60,8 +60,8 @@ export function OperationalShell({ children }: Props) {
         </div>
       ) : null}
       <div className="relative z-10 flex min-h-0 flex-1">
-        <aside className="relative z-10 hidden w-64 shrink-0 flex-col border-r border-slate-800/80 bg-slate-950/95 p-4 backdrop-blur-sm md:flex">
-          <div className="mb-6 px-2">
+        <aside className="relative z-10 hidden min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r border-slate-800/80 bg-slate-950/95 p-4 backdrop-blur-sm md:flex">
+          <div className="mb-6 shrink-0 px-2">
             <NavLink to="/dashboard" className="block">
               <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-400/90">Kivah</div>
               <div className="mt-1 text-lg font-bold tracking-tight text-white">Operations</div>
@@ -69,7 +69,7 @@ export function OperationalShell({ children }: Props) {
             <p className="mt-2 text-xs leading-relaxed text-slate-500">Property, rooms, and tenancy workflows</p>
           </div>
 
-          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+          <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
             {mainNav.map((item) => {
               const Icon = item.icon;
               const active = item.end
@@ -101,7 +101,7 @@ export function OperationalShell({ children }: Props) {
             })}
           </nav>
 
-          <div className="mt-auto space-y-1 border-t border-slate-800 pt-3">
+          <div className="shrink-0 space-y-1 border-t border-slate-800 pt-3">
             <NavLink to="/profile" className={({ isActive }) => linkCls(isActive)}>
               <User className="h-4 w-4 shrink-0 opacity-90" />
               Profile
@@ -112,7 +112,7 @@ export function OperationalShell({ children }: Props) {
             </NavLink>
           </div>
 
-          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+          <div className="mt-3 shrink-0 rounded-xl border border-slate-800 bg-slate-900/80 p-3">
             <div className="truncate text-xs font-medium text-slate-300">{user?.email}</div>
             <div className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-500">
               {user ? formatRoleLabel(resolveAppRole(user)) : ''}
@@ -123,7 +123,7 @@ export function OperationalShell({ children }: Props) {
           </div>
         </aside>
 
-        <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <header className="relative z-30 flex shrink-0 items-center justify-between gap-4 border-b border-slate-800/80 bg-slate-950/80 px-4 py-3 backdrop-blur-md md:px-8">
             <div className="min-w-0 md:hidden">
               <NavLink to="/dashboard" className="text-[10px] font-semibold uppercase tracking-widest text-cyan-400/90">
@@ -147,7 +147,7 @@ export function OperationalShell({ children }: Props) {
               </Button>
             </div>
           </header>
-          <main className="relative z-0 min-h-0 flex-1 px-4 py-6 md:px-8 md:py-8">
+          <main className="relative z-0 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 md:px-8 md:py-8">
             {children}
           </main>
         </div>

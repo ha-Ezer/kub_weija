@@ -48,7 +48,12 @@ export class AuthService {
     if (!phone) {
       throw new BadRequestException('Phone number is required');
     }
-    const result = await this.register({ ...dto, fullName, phone });
+    const result = await this.register({
+      email: dto.email,
+      password: dto.password,
+      fullName,
+      phone,
+    });
     await this.invitesService.accept(inviteToken, result.user.id);
     return result;
   }
@@ -73,6 +78,16 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
 
+    const intent = dto.intent === 'owner' ? 'owner' : 'seeker';
+    const preferences = {
+      intent,
+      onboarding: {
+        seekerWelcomeSeen: false,
+        ownerWizardCompleted: false,
+        ownerWizardStep: 0,
+      },
+    };
+
     const user = await this.prisma.user.create({
       data: {
         email: dto.email.toLowerCase(),
@@ -80,6 +95,7 @@ export class AuthService {
         fullName: dto.fullName,
         phone: dto.phone,
         isVerified: false,
+        preferences,
       },
     });
 
@@ -243,6 +259,14 @@ export class AuthService {
             fullName: googleUser.fullName,
             avatarUrl: googleUser.avatarUrl,
             isVerified: true,
+            preferences: {
+              intent: 'seeker',
+              onboarding: {
+                seekerWelcomeSeen: false,
+                ownerWizardCompleted: false,
+                ownerWizardStep: 0,
+              },
+            },
           },
         });
       }
@@ -361,6 +385,7 @@ export class AuthService {
         isVerified: true,
         isSuperAdmin: true,
         createdAt: true,
+        preferences: true,
         memberships: {
           select: {
             role: true,

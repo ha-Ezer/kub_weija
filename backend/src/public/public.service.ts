@@ -403,6 +403,16 @@ export class PublicService {
     backupPower?: boolean;
     airConditioning?: boolean;
     petAllowed?: boolean;
+    selfContained?: boolean;
+    ensuite?: boolean;
+    prepaidMeter?: boolean;
+    reliableWater?: boolean;
+    tiledFloor?: boolean;
+    fittedKitchen?: boolean;
+    wardrobe?: boolean;
+    balcony?: boolean;
+    listingSubtype?: string;
+    listingCondition?: string;
     page?: number;
     limit?: number;
     sortBy?: 'newest' | 'price_asc' | 'price_desc';
@@ -480,6 +490,14 @@ export class PublicService {
     if (query.backupPower !== undefined) jsonAttrKeys.push(['backupPower', query.backupPower]);
     if (query.airConditioning !== undefined) jsonAttrKeys.push(['airConditioning', query.airConditioning]);
     if (query.petAllowed !== undefined) jsonAttrKeys.push(['petAllowed', query.petAllowed]);
+    if (query.selfContained !== undefined) jsonAttrKeys.push(['selfContained', query.selfContained]);
+    if (query.ensuite !== undefined) jsonAttrKeys.push(['ensuite', query.ensuite]);
+    if (query.prepaidMeter !== undefined) jsonAttrKeys.push(['prepaidMeter', query.prepaidMeter]);
+    if (query.reliableWater !== undefined) jsonAttrKeys.push(['reliableWater', query.reliableWater]);
+    if (query.tiledFloor !== undefined) jsonAttrKeys.push(['tiledFloor', query.tiledFloor]);
+    if (query.fittedKitchen !== undefined) jsonAttrKeys.push(['fittedKitchen', query.fittedKitchen]);
+    if (query.wardrobe !== undefined) jsonAttrKeys.push(['wardrobe', query.wardrobe]);
+    if (query.balcony !== undefined) jsonAttrKeys.push(['balcony', query.balcony]);
 
     if (jsonAttrKeys.length > 0) {
       const attrClauses = jsonAttrKeys.map(([key, val]) => ({
@@ -487,6 +505,22 @@ export class PublicService {
       }));
       const existingAnd = Array.isArray(where.AND) ? where.AND : [];
       where.AND = [...existingAnd, ...attrClauses];
+    }
+
+    const stringAttrFilters: Prisma.RoomWhereInput[] = [];
+    if (query.listingSubtype?.trim()) {
+      stringAttrFilters.push({
+        attributes: { path: ['listingSubtype'], equals: query.listingSubtype.trim() },
+      });
+    }
+    if (query.listingCondition?.trim()) {
+      stringAttrFilters.push({
+        attributes: { path: ['listingCondition'], equals: query.listingCondition.trim() },
+      });
+    }
+    if (stringAttrFilters.length > 0) {
+      const existingAnd = Array.isArray(where.AND) ? where.AND : [];
+      where.AND = [...existingAnd, ...stringAttrFilters];
     }
 
     const sortBy = query.sortBy ?? 'newest';

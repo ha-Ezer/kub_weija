@@ -12,7 +12,9 @@ import {
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { resolveAppRole } from '../lib/nav';
 import {
   getMyViewings,
   getReceivedViewings,
@@ -23,6 +25,7 @@ import {
   type ViewingStatus,
 } from '../services/viewings';
 import { ApiError } from '../lib/api';
+import { listingPath } from '../lib/marketplaceRoutes';
 
 function statusStyles(status: ViewingStatus): string {
   switch (status) {
@@ -69,11 +72,14 @@ type RespondState = {
 };
 
 export function ViewingsPage() {
+  const { user, ready } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
   const [searchParams] = useSearchParams();
   const highlightId = searchParams.get('highlight');
   const [tab, setTab] = useState<'mine' | 'received'>('mine');
+  const appRole = ready && user ? resolveAppRole(user) : null;
+  const showHostingTab = appRole !== null && appRole !== 'TENANT';
   const [respond, setRespond] = useState<RespondState | null>(null);
   const [responseMessage, setResponseMessage] = useState('');
   const [counterLocal, setCounterLocal] = useState('');
@@ -87,6 +93,7 @@ export function ViewingsPage() {
   const recvQ = useQuery({
     queryKey: ['viewings', 'received'],
     queryFn: getReceivedViewings,
+    enabled: showHostingTab,
   });
 
   const mine = mineQ.data ?? [];
@@ -97,10 +104,18 @@ export function ViewingsPage() {
   }, []);
 
   useEffect(() => {
-    if (!highlightId || !mineQ.data || !recvQ.data) return;
-    if (mineQ.data.some((v) => v.id === highlightId)) setTab('mine');
-    else if (recvQ.data.some((v) => v.id === highlightId)) setTab('received');
-  }, [highlightId, mineQ.data, recvQ.data]);
+    if (!highlightId || !mineQ.data) return;
+    if (mineQ.data.some((v) => v.id === highlightId)) {
+      setTab('mine');
+      return;
+    }
+    if (!showHostingTab || !recvQ.data) return;
+    if (recvQ.data.some((v) => v.id === highlightId)) setTab('received');
+  }, [highlightId, mineQ.data, recvQ.data, showHostingTab]);
+
+  useEffect(() => {
+    if (!showHostingTab && tab === 'received') setTab('mine');
+  }, [showHostingTab, tab]);
 
   useEffect(() => {
     if (!highlightId) return;
@@ -175,7 +190,9 @@ export function ViewingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Viewings</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
-          Requests you have sent, and requests from seekers where you are the listing contact.
+          {showHostingTab
+            ? 'Requests you have sent, and requests from seekers where you are the listing contact.'
+            : 'Viewing requests you have sent for listings you are interested in.'}
         </p>
       </div>
 
@@ -192,21 +209,23 @@ export function ViewingsPage() {
           My requests
           <span className="ml-1.5 tabular-nums text-xs text-slate-500">({mine.length})</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setTab('received')}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-            tab === 'received'
-              ? 'bg-cyan-500/20 text-white ring-1 ring-cyan-500/40'
-              : 'bg-slate-800/80 text-slate-400 hover:text-white'
-          }`}
-        >
-          Hosting
-          <span className="ml-1.5 tabular-nums text-xs text-slate-500">({received.length})</span>
-        </button>
+        {showHostingTab ? (
+          <button
+            type="button"
+            onClick={() => setTab('received')}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+              tab === 'received'
+                ? 'bg-cyan-500/20 text-white ring-1 ring-cyan-500/40'
+                : 'bg-slate-800/80 text-slate-400 hover:text-white'
+            }`}
+          >
+            Hosting
+            <span className="ml-1.5 tabular-nums text-xs text-slate-500">({received.length})</span>
+          </button>
+        ) : null}
       </div>
 
-      {tab === 'mine' ? (
+      {tab === 'mine' || !showHostingTab ? (
         mineQ.isLoading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="h-8 w-8 animate-spin text-cyan-500" />
@@ -256,7 +275,7 @@ export function ViewingsPage() {
                   </div>
                   <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
                     <Link
-                      to={`/browse/${v.roomId}`}
+                      to={listingPath(v.roomId)}
                       className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-600/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
                     >
                       Listing
@@ -273,7 +292,7 @@ export function ViewingsPage() {
             ))}
           </div>
         )
-      ) : (
+      ) : showHostingTab ? (
         recvQ.isLoading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="h-8 w-8 animate-spin text-cyan-500" />
@@ -329,7 +348,7 @@ export function ViewingsPage() {
                   </div>
                   <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
                     <Link
-                      to={`/browse/${v.roomId}`}
+                      to={listingPath(v.roomId)}
                       className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-600/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
                     >
                       Listing
@@ -370,7 +389,7 @@ export function ViewingsPage() {
             ))}
           </div>
         )
-      )}
+      ) : null}
 
       <Modal
         open={Boolean(respond)}

@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   fetchMe,
   login as apiLogin,
@@ -27,7 +29,7 @@ type AuthCtx = {
   tokenBalance: number | null;
   refreshTokenBalance: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, fullName?: string) => Promise<void>;
+  register: (email: string, password: string, fullName?: string, intent?: 'seeker' | 'owner') => Promise<void>;
   registerFromInvite: (
     inviteToken: string,
     email: string,
@@ -35,7 +37,7 @@ type AuthCtx = {
     fullName?: string,
     phone?: string
   ) => Promise<void>;
-  completeOAuth: (accessToken: string, refreshToken: string) => Promise<void>;
+  completeOAuth: (accessToken: string, refreshToken: string) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   startImpersonation: (targetUserId: string) => Promise<void>;
@@ -45,6 +47,7 @@ type AuthCtx = {
 const Ctx = createContext<AuthCtx | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const nav = useNavigate();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [tokenBalance, setTokenBalance] = useState<number | null>(null);
@@ -64,10 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    flushSync(() => {
+      nav('/', { replace: true });
+    });
     clearSession();
     setUser(null);
     setTokenBalance(null);
-  }, []);
+  }, [nav]);
 
   const refreshUser = useCallback(async () => {
     const t = getToken();
@@ -118,8 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refreshTokenBalance();
   }, [refreshTokenBalance]);
 
-  const doRegister = useCallback(async (email: string, password: string, fullName?: string) => {
-    const res = await apiRegister(email, password, fullName);
+  const doRegister = useCallback(async (email: string, password: string, fullName?: string, intent?: 'seeker' | 'owner') => {
+    const res = await apiRegister(email, password, fullName, intent);
     setSession(res.accessToken, res.refreshToken, JSON.stringify(res.user));
     setUser(res.user);
     await refreshTokenBalance();
@@ -135,12 +141,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refreshTokenBalance]
   );
 
-  const completeOAuth = useCallback(async (accessToken: string, refreshToken: string) => {
+  const completeOAuth = useCallback(async (accessToken: string, refreshToken: string): Promise<User> => {
     setAccessTokens(accessToken, refreshToken);
     const me = await fetchMe();
     setSession(accessToken, refreshToken, JSON.stringify(me));
     setUser(me);
     await refreshTokenBalance();
+    return me;
   }, [refreshTokenBalance]);
 
   const doStartImpersonation = useCallback(async (targetUserId: string) => {

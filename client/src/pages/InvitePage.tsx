@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 import { acceptInviteToken, fetchInviteByToken, type InvitePreview } from '../services/invites';
 import { ApiError } from '../lib/api';
 import { Card } from '../components/ui/Card';
@@ -88,7 +89,12 @@ export function InvitePage() {
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-slate-950 px-4 py-12">
       <AppPageBackdrop variant="subtle" radialPreset="app" />
       <Card className="relative z-10 w-full max-w-lg border-slate-800/80 p-6">
-        <p className="text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-400/90">Kivah</p>
+        <Link
+          to={MARKETPLACE_HOME}
+          className="inline-block text-xs font-bold uppercase tracking-[0.35em] text-cyan-400/90 transition hover:text-cyan-300 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40"
+        >
+          Kivah
+        </Link>
         <h1 className="mt-2 text-2xl font-bold text-white">You&apos;re invited</h1>
         <p className="mt-2 text-sm text-slate-400">
           <span className="font-medium text-slate-200">{invite.inviter.fullName ?? 'Someone'}</span> invited{' '}

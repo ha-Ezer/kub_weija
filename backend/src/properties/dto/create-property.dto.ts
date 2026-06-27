@@ -23,6 +23,10 @@ export class CreatePropertyDto {
 
   @IsOptional()
   @IsString()
+  district?: string;
+
+  @IsOptional()
+  @IsString()
   country?: string;
 
   @IsOptional()

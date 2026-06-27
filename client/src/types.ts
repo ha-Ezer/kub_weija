@@ -1,3 +1,14 @@
+export type UserPreferences = {
+  intent?: 'seeker' | 'owner';
+  /** Dashboard / owner flows default to this organization when the user belongs to it. */
+  primaryOrganizationId?: string;
+  onboarding?: {
+    seekerWelcomeSeen?: boolean;
+    ownerWizardCompleted?: boolean;
+    ownerWizardStep?: number;
+  };
+};
+
 export type User = {
   id: string;
   email: string;
@@ -13,6 +24,7 @@ export type User = {
   /** Present when a super admin is viewing the app as another account. */
   impersonation?: { sessionOwnerId: string; sessionOwnerEmail: string } | null;
   createdAt?: string;
+  preferences?: UserPreferences | null;
   memberships?: Array<{
     role: string;
     organization: { id: string; name: string; slug: string; currency: string };
@@ -35,7 +47,9 @@ export type PropertySummary = {
   organizationId: string;
   name: string;
   address?: string | null;
+  district?: string | null;
   city?: string | null;
+  country?: string | null;
   _count?: { rooms: number };
 };
 
@@ -54,6 +68,7 @@ export type PropertyDetail = {
   organizationId: string;
   name: string;
   address?: string | null;
+  district?: string | null;
   city?: string | null;
   country?: string | null;
   description?: string | null;

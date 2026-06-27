@@ -16,6 +16,8 @@ import { TicketsPage } from './pages/TicketsPage';
 import BrowsePage from './pages/BrowsePage';
 import { ListingDetailPage } from './pages/ListingDetailPage';
 import { VacancyLegacyRedirect } from './pages/VacancyLegacyRedirect';
+import { BrowseRoomRedirect } from './pages/BrowseRoomRedirect';
+import { NotFoundRedirect } from './pages/NotFoundRedirect';
 import TokensPage from './pages/TokensPage';
 import { MyUnlocksPage } from './pages/MyUnlocksPage';
 import { ViewingsPage } from './pages/ViewingsPage';
@@ -35,6 +37,7 @@ import { AnnouncementsManagePage } from './pages/AnnouncementsManagePage';
 import { TeamPage } from './pages/TeamPage';
 import { RequireSuperAdmin } from './components/RequireSuperAdmin';
 import { AppPageBackdrop } from './components/AppPageBackdrop';
+import { MARKETPLACE_HOME } from './lib/marketplaceRoutes';
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { user, ready } = useAuth();
@@ -62,20 +65,20 @@ export default function App() {
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
       <Route path="/invite/:token" element={<InvitePage />} />
       <Route element={<MarketplaceLayout />}>
-        <Route path="/browse" element={<BrowsePage />} />
-        <Route path="/browse/:roomId" element={<ListingDetailPage />} />
-        <Route path="/vacancies" element={<Navigate to="/browse" replace />} />
-        <Route path="/vacancies/:vacancyId" element={<VacancyLegacyRedirect />} />
+        <Route index element={<BrowsePage />} />
+        <Route path="listing/:roomId" element={<ListingDetailPage />} />
+        <Route path="browse" element={<Navigate to={MARKETPLACE_HOME} replace />} />
+        <Route path="browse/:roomId" element={<BrowseRoomRedirect />} />
+        <Route path="vacancies" element={<Navigate to={MARKETPLACE_HOME} replace />} />
+        <Route path="vacancies/:vacancyId" element={<VacancyLegacyRedirect />} />
       </Route>
       <Route
-        path="/"
         element={
           <RequireAuth>
             <AppLayout />
           </RequireAuth>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="properties" element={<PropertiesPage />} />
         <Route path="properties/:id" element={<PropertyDetailPage />} />
@@ -135,7 +138,7 @@ export default function App() {
           }
         />
       </Route>
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<NotFoundRedirect />} />
     </Routes>
   );
 }

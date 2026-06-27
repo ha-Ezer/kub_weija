@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -12,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { UpdateUserDto, AdminUpdateUserDto } from './dto';
+import { UpdateUserDto, AdminUpdateUserDto, UpdatePreferencesDto } from './dto';
 import { CurrentUser } from '../common/decorators';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 
@@ -23,6 +24,11 @@ export class UsersController {
   @Put('profile')
   async updateProfile(@CurrentUser('id') userId: string, @Body() dto: UpdateUserDto) {
     return this.usersService.updateProfile(userId, dto);
+  }
+
+  @Patch('preferences')
+  async updatePreferences(@CurrentUser('id') userId: string, @Body() dto: UpdatePreferencesDto) {
+    return this.usersService.updatePreferences(userId, dto);
   }
 
   @Get()

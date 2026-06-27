@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { fetchMyBids } from '../services/bids';
 import { formatDisplayDate, formatGhc } from '../lib/format';
 import { Card } from '../components/ui/Card';
+import { listingPath, MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 
 const statusTone: Record<string, string> = {
   PENDING: 'bg-amber-500/15 text-amber-200',
@@ -51,7 +52,7 @@ export function AgentBidsPage() {
       ) : !data?.bids.length ? (
         <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
           No bids yet.{' '}
-          <Link to="/browse" className="text-cyan-400 hover:text-cyan-300">
+          <Link to={MARKETPLACE_HOME} className="text-cyan-400 hover:text-cyan-300">
             Browse listings
           </Link>
         </Card>
@@ -80,7 +81,7 @@ export function AgentBidsPage() {
                     </p>
                     {ad?.room?.id ? (
                       <Link
-                        to={`/browse/${ad.room.id}`}
+                        to={listingPath(ad.room.id)}
                         className="mt-1 inline-block text-xs text-cyan-400 hover:text-cyan-300"
                       >
                         View listing

@@ -87,6 +87,16 @@ export type ListingFilters = {
   backupPower?: boolean;
   airConditioning?: boolean;
   petAllowed?: boolean;
+  selfContained?: boolean;
+  ensuite?: boolean;
+  prepaidMeter?: boolean;
+  reliableWater?: boolean;
+  tiledFloor?: boolean;
+  fittedKitchen?: boolean;
+  wardrobe?: boolean;
+  balcony?: boolean;
+  listingSubtype?: string;
+  listingCondition?: string;
   page?: number;
   limit?: number;
   sortBy?: 'newest' | 'price_asc' | 'price_desc';

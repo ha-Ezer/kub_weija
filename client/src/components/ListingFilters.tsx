@@ -1,20 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import type { ListingFilters as Filters, PropertyCategory } from '../services/listings';
 import { RENT_CURRENCY_CODES } from '../lib/currencies';
-
-const categories: { value: PropertyCategory; label: string }[] = [
-  { value: 'APARTMENT', label: 'Apartment' },
-  { value: 'HOUSE', label: 'House' },
-  { value: 'STUDIO', label: 'Studio' },
-  { value: 'OFFICE', label: 'Office' },
-  { value: 'SHOP', label: 'Shop' },
-  { value: 'EVENT_CENTER', label: 'Event Center' },
-  { value: 'WAREHOUSE', label: 'Warehouse' },
-  { value: 'HOSTEL', label: 'Hostel' },
-  { value: 'LAND', label: 'Land' },
-  { value: 'SHORT_STAY', label: 'Short Stay' },
-];
+import {
+  LISTING_CONDITION_OPTIONS,
+  LISTING_SUBTYPE_OPTIONS,
+  PROPERTY_CATEGORY_OPTIONS,
+  ROOM_BOOLEAN_ATTRIBUTES,
+} from '../lib/propertyCategories';
+import { Select } from './ui/Select';
 
 type ListingFiltersProps = {
   filters: Filters;
@@ -42,6 +36,51 @@ export function ListingFilters({ filters, onChange, onSearch, onClearFilters }: 
     return true;
   });
 
+  const categoryOptions = useMemo(
+    () => [{ value: '', label: 'All types' }, ...PROPERTY_CATEGORY_OPTIONS.map((o) => ({ value: o.value, label: o.label }))],
+    [],
+  );
+
+  const rentCurrencyOptions = useMemo(
+    () => [{ value: '', label: 'Rent currency' }, ...RENT_CURRENCY_CODES.map((c) => ({ value: c, label: c }))],
+    [],
+  );
+
+  const bedroomOptions = useMemo(
+    () => [
+      { value: '', label: 'Any bedrooms' },
+      ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n}+` })),
+    ],
+    [],
+  );
+
+  const bathroomOptions = useMemo(
+    () => [
+      { value: '', label: 'Any bathrooms' },
+      ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: `${n}+` })),
+    ],
+    [],
+  );
+
+  const furnishedOptions = useMemo(
+    () => [
+      { value: '', label: 'Any' },
+      { value: 'true', label: 'Furnished' },
+      { value: 'false', label: 'Unfurnished' },
+    ],
+    [],
+  );
+
+  const subtypeFilterOptions = useMemo(
+    () => [{ value: '', label: 'Any layout' }, ...LISTING_SUBTYPE_OPTIONS.filter((o) => o.value !== '')],
+    [],
+  );
+
+  const conditionFilterOptions = useMemo(
+    () => [{ value: '', label: 'Any condition' }, ...LISTING_CONDITION_OPTIONS.filter((o) => o.value !== '')],
+    [],
+  );
+
   return (
     <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4">
       <div className="flex flex-wrap gap-3">
@@ -66,37 +105,26 @@ export function ListingFilters({ filters, onChange, onSearch, onClearFilters }: 
           />
         </div>
 
-        <select
-          value={filters.category ?? ''}
-          onChange={(e) =>
-            updateFilter('category', (e.target.value || undefined) as PropertyCategory | undefined)
-          }
-          className="rounded-lg border border-slate-600 bg-slate-900/50 px-4 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-        >
-          <option value="">All Categories</option>
-          {categories.map((cat) => (
-            <option key={cat.value} value={cat.value}>
-              {cat.label}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-[11rem] max-w-[14rem] flex-1">
+          <Select
+            aria-label="Property type"
+            value={filters.category ?? ''}
+            onChange={(v) => updateFilter('category', (v || undefined) as PropertyCategory | undefined)}
+            options={categoryOptions}
+            triggerClassName="rounded-lg"
+          />
+        </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <select
-            value={filters.rentCurrency ?? ''}
-            onChange={(e) =>
-              updateFilter('rentCurrency', (e.target.value || undefined) as Filters['rentCurrency'])
-            }
-            title="Currency for the monthly rent range (required when min or max rent is set)"
-            className="min-w-[7.5rem] shrink-0 rounded-lg border border-slate-600 bg-slate-900/50 px-3 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-          >
-            <option value="">Rent currency</option>
-            {RENT_CURRENCY_CODES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-[7.5rem] shrink-0">
+            <Select
+              aria-label="Rent currency"
+              value={filters.rentCurrency ?? ''}
+              onChange={(v) => updateFilter('rentCurrency', (v || undefined) as Filters['rentCurrency'])}
+              options={rentCurrencyOptions}
+              triggerClassName="rounded-lg"
+            />
+          </div>
           <input
             type="number"
             inputMode="decimal"
@@ -137,74 +165,94 @@ export function ListingFilters({ filters, onChange, onSearch, onClearFilters }: 
       </div>
 
       {showAdvanced ? (
-        <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-700 pt-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          <div>
-            <label className="mb-1 block text-xs text-slate-400">Min bedrooms</label>
-            <select
-              value={filters.bedrooms ?? ''}
-              onChange={(e) => updateFilter('bedrooms', e.target.value ? Number(e.target.value) : undefined)}
-              className="w-full rounded-lg border border-slate-600 bg-slate-900/50 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
-            >
-              <option value="">Any</option>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n}+
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-slate-400">Min bathrooms</label>
-            <select
-              value={filters.bathrooms ?? ''}
-              onChange={(e) => updateFilter('bathrooms', e.target.value ? Number(e.target.value) : undefined)}
-              className="w-full rounded-lg border border-slate-600 bg-slate-900/50 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
-            >
-              <option value="">Any</option>
-              {[1, 2, 3, 4].map((n) => (
-                <option key={n} value={n}>
-                  {n}+
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-slate-400">Furnished</label>
-            <select
-              value={filters.furnished === undefined ? '' : filters.furnished ? 'true' : 'false'}
-              onChange={(e) =>
-                updateFilter('furnished', e.target.value === '' ? undefined : e.target.value === 'true')
-              }
-              className="w-full rounded-lg border border-slate-600 bg-slate-900/50 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
-            >
-              <option value="">Any</option>
-              <option value="true">Yes</option>
-              <option value="false">No</option>
-            </select>
-          </div>
-
-          {(
-            [
-              ['internetReady', 'Internet ready'],
-              ['parking', 'Parking'],
-              ['security', 'Security'],
-              ['backupPower', 'Backup power'],
-              ['airConditioning', 'Air conditioning'],
-              ['petAllowed', 'Pet allowed'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={filters[key] === true}
-                onChange={(e) => updateFilter(key, e.target.checked ? true : undefined)}
-                className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-cyan-500 focus:ring-cyan-500"
+        <div className="mt-4 space-y-4 border-t border-slate-700 pt-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            <div>
+              <span id="flt-bed" className="mb-1 block text-xs text-slate-400">
+                Min bedrooms
+              </span>
+              <Select
+                aria-labelledby="flt-bed"
+                value={filters.bedrooms !== undefined ? String(filters.bedrooms) : ''}
+                onChange={(v) => updateFilter('bedrooms', v ? Number(v) : undefined)}
+                options={bedroomOptions}
+                triggerClassName="rounded-lg"
               />
-              <span className="text-sm text-slate-300">{label}</span>
-            </label>
-          ))}
+            </div>
+
+            <div>
+              <span id="flt-bath" className="mb-1 block text-xs text-slate-400">
+                Min bathrooms
+              </span>
+              <Select
+                aria-labelledby="flt-bath"
+                value={filters.bathrooms !== undefined ? String(filters.bathrooms) : ''}
+                onChange={(v) => updateFilter('bathrooms', v ? Number(v) : undefined)}
+                options={bathroomOptions}
+                triggerClassName="rounded-lg"
+              />
+            </div>
+
+            <div>
+              <span id="flt-furn" className="mb-1 block text-xs text-slate-400">
+                Furnished
+              </span>
+              <Select
+                aria-labelledby="flt-furn"
+                value={filters.furnished === undefined ? '' : filters.furnished ? 'true' : 'false'}
+                onChange={(v) =>
+                  updateFilter('furnished', v === '' ? undefined : v === 'true')
+                }
+                options={furnishedOptions}
+                triggerClassName="rounded-lg"
+              />
+            </div>
+
+            <div className="lg:col-span-2">
+              <span id="flt-subtype" className="mb-1 block text-xs text-slate-400">
+                Layout (optional)
+              </span>
+              <Select
+                aria-labelledby="flt-subtype"
+                value={filters.listingSubtype ?? ''}
+                onChange={(v) => updateFilter('listingSubtype', v.trim() || undefined)}
+                options={subtypeFilterOptions}
+                triggerClassName="rounded-lg"
+              />
+            </div>
+
+            <div className="lg:col-span-2">
+              <span id="flt-cond" className="mb-1 block text-xs text-slate-400">
+                Condition (optional)
+              </span>
+              <Select
+                aria-labelledby="flt-cond"
+                value={filters.listingCondition ?? ''}
+                onChange={(v) => updateFilter('listingCondition', v.trim() || undefined)}
+                options={conditionFilterOptions}
+                triggerClassName="rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Facilities &amp; finish</p>
+            <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              {ROOM_BOOLEAN_ATTRIBUTES.map(({ key, label }) => (
+                <label key={key} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={filters[key as keyof Filters] === true}
+                    onChange={(e) =>
+                      updateFilter(key as keyof Filters, e.target.checked ? true : undefined)
+                    }
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-cyan-500 focus:ring-cyan-500"
+                  />
+                  <span className="text-sm text-slate-300">{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
         </div>
       ) : null}
 

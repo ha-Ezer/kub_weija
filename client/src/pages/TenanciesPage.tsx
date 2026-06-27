@@ -50,6 +50,7 @@ export function TenanciesPage() {
   const [q, setQ] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editRoom, setEditRoom] = useState<Room | null>(null);
+  const [duplicateSource, setDuplicateSource] = useState<Room | null>(null);
   const [detail, setDetail] = useState<Room | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Room | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -336,14 +337,14 @@ export function TenanciesPage() {
         </select>
       </label>
       <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-        Property
+        Building
         <select
           value={selectedPropertyId}
           onChange={(e) => setSelectedPropertyId(e.target.value)}
           disabled={!selectedOrgId || properties.length === 0}
           className="rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 py-2.5 text-sm font-normal text-slate-100 outline-none ring-cyan-500/30 focus:ring-2"
         >
-          {properties.length === 0 ? <option value="">No properties</option> : null}
+          {properties.length === 0 ? <option value="">No buildings</option> : null}
           {properties.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -360,7 +361,7 @@ export function TenanciesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Rooms &amp; tenancies</h1>
           <p className="mt-1 max-w-xl text-sm text-slate-400">
-            Pick an organization and property, then manage rooms. Balances and lease urgency reflect active tenancies from
+            Pick an organization and building, then manage rooms. Balances and lease urgency reflect active tenancies from
             the API.
           </p>
         </div>
@@ -387,6 +388,7 @@ export function TenanciesPage() {
             disabled={!selectedPropertyId}
             onClick={() => {
               setEditRoom(null);
+              setDuplicateSource(null);
               setFormOpen(true);
             }}
           >
@@ -407,7 +409,7 @@ export function TenanciesPage() {
 
       {selectedOrgId && properties.length === 0 && !metaLoading ? (
         <Card>
-          <p className="text-sm text-slate-400">No properties in this organization. Add a property from the API to continue.</p>
+          <p className="text-sm text-slate-400">No buildings in this organization. Add a building from the Buildings page to continue.</p>
         </Card>
       ) : null}
 
@@ -428,7 +430,7 @@ export function TenanciesPage() {
         </div>
 
         {!selectedPropertyId ? (
-          <div className="py-16 text-center text-sm text-slate-500">Select a property to load rooms.</div>
+          <div className="py-16 text-center text-sm text-slate-500">Select a building to load rooms.</div>
         ) : loading ? (
           <div className="py-20 text-center text-sm text-slate-500">Loading…</div>
         ) : filtered.length === 0 ? (
@@ -440,6 +442,7 @@ export function TenanciesPage() {
               disabled={!selectedPropertyId}
               onClick={() => {
                 setEditRoom(null);
+                setDuplicateSource(null);
                 setFormOpen(true);
               }}
             >
@@ -506,9 +509,12 @@ export function TenanciesPage() {
         propertyId={selectedPropertyId || null}
         organizationCurrency={organizationCurrency}
         initial={editRoom}
+        duplicateSource={duplicateSource}
+        existingRoomNumbers={rooms.map((r) => r.room_no)}
         onClose={() => {
           setFormOpen(false);
           setEditRoom(null);
+          setDuplicateSource(null);
         }}
         onSaved={() => {
           toast.push('Saved', 'success');
@@ -530,9 +536,22 @@ export function TenanciesPage() {
               Close
             </Button>
             <Button
+              variant="ghost"
+              onClick={() => {
+                if (!detail) return;
+                setEditRoom(null);
+                setDuplicateSource(detail);
+                setFormOpen(true);
+                closeRoomDetail();
+              }}
+            >
+              Duplicate
+            </Button>
+            <Button
               variant="secondary"
               onClick={() => {
                 if (!detail) return;
+                setDuplicateSource(null);
                 setEditRoom(detail);
                 setFormOpen(true);
                 closeRoomDetail();

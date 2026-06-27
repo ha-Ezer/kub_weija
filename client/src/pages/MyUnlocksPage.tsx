@@ -5,6 +5,7 @@ import { KeyRound, Loader2, MapPin, ExternalLink } from 'lucide-react';
 import { getMyUnlocks } from '../services/unlocks';
 import { Card } from '../components/ui/Card';
 import { formatDisplayDate, formatMoney } from '../lib/format';
+import { listingPath, MARKETPLACE_HOME } from '../lib/marketplaceRoutes';
 
 export function MyUnlocksPage() {
   const { data: unlocks = [], isLoading, error, refetch } = useQuery({
@@ -37,7 +38,7 @@ export function MyUnlocksPage() {
         <Card className="border-slate-800/80 p-8 text-center text-sm text-slate-400">
           <p>You don&apos;t have any active unlocks.</p>
           <p className="mt-3">
-            <Link to="/browse" className="text-cyan-400 hover:underline">
+            <Link to={MARKETPLACE_HOME} className="text-cyan-400 hover:underline">
               Browse listings
             </Link>{' '}
             and unlock a room when you are ready to contact the host.
@@ -73,7 +74,7 @@ export function MyUnlocksPage() {
                     </div>
                   </div>
                   <Link
-                    to={`/browse/${u.roomId}`}
+                    to={listingPath(u.roomId)}
                     className="flex shrink-0 items-center gap-1 text-xs font-medium text-cyan-400 hover:underline"
                   >
                     Open
